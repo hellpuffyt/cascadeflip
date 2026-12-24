@@ -1,0 +1,24 @@
+# JSON output
+
+`--json` prints one object. Exit codes are the same as without it.
+
+| Field | Meaning |
+|---|---|
+| `viewport` | Window size, for example `1280x800`. |
+| `pages[]` | One entry for each path. |
+| `pages[].development`, `.production` | The addresses after any redirect. |
+| `pages[].elements` | `development` and `production` count the elements on each page, `paired` those that were compared. |
+| `pages[].flips[]` | One entry for each property and pair of rules. |
+| `pages[].other[]` | `element` and `properties` that still differ when all flips are accounted for. |
+
+Each flip has:
+
+| Field | Meaning |
+|---|---|
+| `property` | The longhand property, for example `background-color`. |
+| `elements` | CSS selectors for the elements, from the development page. |
+| `development`, `production` | `value` is the computed value. `selector`, `declaration` and `source` describe the rule that wins there, as the development build names it. |
+| `production.servedFrom` | Where the winning rule is in the production build: path, line and column. |
+
+Characters that could control a terminal are written as `\uXXXX`. A JSON parser turns them back into the real
+characters, so escape them again before you print them.

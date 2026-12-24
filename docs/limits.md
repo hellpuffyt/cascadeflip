@@ -1,0 +1,31 @@
+# Limits
+
+**Navigation.** Every path is opened fresh. In a single-page app the stylesheets of earlier pages stay, so the
+order can depend on the way a visitor took. cascadeflip does not follow links.
+
+**States.** Pages are read as they load, without mouse or keyboard. `:hover`, `:focus` and `:active` rules do not
+match then. Running transitions are finished and endless animations stopped before styles are read.
+
+**Pairing.** Elements are paired by position: the third `li` of a list with the third `li`. Scripts, styles and the
+overlays of Next.js and Vite are ignored. If one build renders one more `div` in a row, the later ones are
+compared with the wrong partner. A wrong pair can hide a flip; it shows up under "another reason". If fewer than
+half of the elements have a partner, cascadeflip stops with exit code 2.
+
+**Random or changing content.** Dates, adverts and A/B tests can make the pages differ. Those differences are
+counted as "another reason".
+
+**Renamed classes.** A name is learned only if every pair of elements agrees on it. Names that appear in a
+selector but on no element, as in `:not(.disabled)`, are compared literally. If the build renames them, the flip
+is counted as "another reason".
+
+**File names** come from the development page: from its source map, from Vite's `data-vite-dev-id`, or from the
+comments webpack writes. Otherwise you get the address of the stylesheet. Vite and webpack do not say which line of
+the original file a rule came from, so no line is given.
+
+**The first address has to be the unminified one.** The losing rule is looked up there. A minifier can remove it.
+
+**Image addresses** (`url(...)`) are not compared, because builds rename the files. Font names that differ between
+builds are counted as "another reason".
+
+**Browser.** Chrome, Chromium and Edge only. Other browsers follow the same cascade rules, but were not tested.
+Windows is not supported.

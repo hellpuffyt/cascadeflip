@@ -1,0 +1,24 @@
+name: Wrong or missing flip
+description: cascadeflip blamed the wrong rule, missed a flip, or failed
+labels: [bug]
+body:
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of cascadeflip --json
+      description: Remove private paths and addresses first.
+    validations:
+      required: true
+  - type: textarea
+    id: css
+    attributes:
+      label: The two CSS rules, and which one should win
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Operating system, Node.js, browser, bundler, and their versions.
+    validations:
+      required: true

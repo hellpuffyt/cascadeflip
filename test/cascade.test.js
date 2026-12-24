@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { check, page } from './helpers.js'
+
+// One page with many cases saves starting a browser for each. Every case is [name, sheet a, sheet b, html, expected].
+// Development loads a then b, production b then a, so b wins in development.
+const CASES = [
+  ['equal specificity', '.N1{color:red}', '.N2{color:blue}', '<p class="N1 N2">', { color: '.N1' }],
+  ['higher specificity', 'p.N1{color:red}', '.N2{color:blue}', '<p class="N1 N2">', {}],
+  ['same value', '.N1{color:red}', '.N2{color:red}', '<p class="N1 N2">', {}],
+  ['important beats order', '.N1{color:red!important}', '.N2{color:blue}', '<p class="N1 N2">', {}],
+  ['both important', '.N1{color:red!important}', '.N2{color:blue!important}', '<p class="N1 N2">', { color: '.N1' }],
+  ['shorthand and longhand', '.N1{border-top-color:red}', '.N2{border:3px solid blue}', '<p class="N1 N2">', { 'border-top-color': '.N1' }],
+  ['variable', '.N1{--c:red;background:var(--c)}', '.N2{background:blue}', '<p class="N1 N2">', { 'background-color': '.N1' }],
+  ['variable in one longhand', '.N1{--w:9px;border:var(--w) solid red}', '.N2{border-left-width:2px}', '<p class="N1 N2">', { 'border-left-width': '.N1' }],
+  ['nested without &', '.N1{.N2{color:red}}', '.N1 .N2{color:blue}', '<div class="N1"><p class="N2"></p></div>', { color: '.N1 .N2' }],
+  ['relative unit', '.N1{font-size:20px}.N2{padding-left:2em}', '.N1{font-size:10px}.N2{padding-left:1em}', '<p class="N1 N2">', { 'font-size': '.N1', 'padding-left': '.N2' }],
+  ['inline style wins', '.N1{color:red}', '.N2{color:blue}', '<p class="N1 N2" style="color:lime">', {}],
+  ['media query off', '@media print{.N1{color:red}}', '.N2{color:blue}', '<p class="N1 N2">', {}],
+  ['media query on', '@media screen{.N1{color:red}}', '.N2{color:blue}', '<p class="N1 N2">', { color: '.N1' }],
+  ['hidden', '.N1{display:none}', '.N2{display:block}', '<p class="N1 N2">', { display: '.N1' }],
+  ['transition', '.N1{color:red}', '.N2{color:blue;transition:color 9s}', '<p class="N1 N2">', { color: '.N1' }],
+  ['nested rule', '.N1{&.N2{color:red}}', '.N1.N2{color:blue}', '<p class="N1 N2">', { color: '.N1.N2' }],
+  ['ancestor and attribute', '.N1 [title="a b"]{color:red}', '.N1 .N2{color:blue}', '<div class="N1"><p class="N2" title="a b"></p></div>', { color: '.N1 [title="a b"]' }],
+  ['escaped name', '.N1\\:x{color:red}', '.N2{color:blue}', '<p class="N1:x N2">', { color: '.N1\\:x' }],
+  ['named layers, order fixed', '@layer one,two;@layer two{.N1{color:red}}', '@layer one,two;@layer one{.N2{color:blue}}', '<p class="N1 N2">', {}]
+]
+const at = (text, i) => text.replaceAll('N1', `c${i}a`).replaceAll('N2', `c${i}b`)
+const sheet = (side, rename = (s) => s) => CASES.map((c, i) => rename(at(c[side], i))).join('\n')
+const body = (rename = (s) => s) => CASES.map((c, i) => `<section>${rename(at(c[3], i))}</section>`).join('')
+// The names production gives: no trace of the development name is left.
+const scramble = (text) => text.replace(/\bc(\d+)([ab])/g, (_, i, side) => `x${side === 'a' ? 'q' : 'z'}${(Number(i) * 7919 + 13).toString(36)}`)
+
+function found(result) {
+  const all = CASES.map(() => ({}))
+  for (const flip of result.pages[0].flips) {
+    for (const element of flip.elements) all[Number(element.match(/section:nth-of-type\((\d+)\)/)[1]) - 1][flip.property] = flip.production.selector
+  }
+  return all
+}
+const files = (first, second, rename) => ({
+  '/': page([first, second], body(rename)), '/a.css': sheet(1, rename), '/b.css': sheet(2, rename)
+})
+
+for (const [title, rename] of [['same class names', undefined], ['every class renamed', scramble]]) {
+  test(`finds exactly the known flips: ${title}`, async () => {
+    const result = await check(files('/a.css', '/b.css'), files('/b.css', '/a.css', rename))
+    const actual = found(result)
+    CASES.forEach(([name, , , , expected], i) => {
+      const properties = Object.fromEntries(Object.entries(expected).map(([p, s]) => [p, at(s, i)]))
+      assert.deepEqual(actual[i], properties, name)
+    })
+    assert.deepEqual(result.pages[0].other, [], 'order explains every difference')
+    assert.equal(result.code, 20)
+  })
+}
+
+test('html and body count too', async () => {
+  const html = page(['/x.css'], '<p>x</p>').replace('<title>', '<html class="a b"><title>')
+  const site = (css) => ({ '/': html, '/x.css': css })
+  const result = await check(site('.a{color:red}.b{color:blue}'), site('.b{color:blue}.a{color:red}'))
+  assert.deepEqual(result.pages[0].flips.map((f) => f.elements), [['html']], 'the children only inherit it')
+  assert.deepEqual(result.pages[0].other, [])
+})
+
+test('finds nothing when only the class names differ', async () => {
+  const result = await check(files('/a.css', '/b.css'), files('/a.css', '/b.css', scramble))
+  assert.deepEqual([result.code, result.pages[0].flips, result.pages[0].other], [0, [], []])
+})
+
+test('a changed value or a changed selector is another reason, not a flip', async () => {
+  const html = page(['/x.css'], '<p class="a b">1</p><i class="c d">2</i><b class="e f">3</b>')
+  const result = await check(
+    { '/': html, '/x.css': '.a{color:red}.b{color:blue} .c{color:red}.d{color:blue} .e{color:red}.f{color:blue}' },
+    // green is new; `i.c` wins by specificity; `.f` now says red itself
+    { '/': html, '/x.css': '.a{color:red}.b{color:green} i.c{color:red}.d{color:blue} .e{color:red}.f{color:red}' }
+  )
+  assert.equal(result.code, 0)
+  assert.deepEqual(result.pages[0].flips, [])
+  assert.deepEqual(result.pages[0].other.map((o) => o.element), ['body > p', 'body > i', 'body > b'])
+})
+
+test('order is not blamed for a missing rule, a new value or another layer order', async () => {
+  const html = page(['/x.css'], '<p class="a b">1</p><i class="c d">2</i><b class="e f">3</b><u class="g h">4</u><s class="j k">5</s>')
+  const result = await check(
+    { '/': html, '/x.css': '.a{color:red}.b{color:blue} .c{color:red}i.d{color:blue} .e{color:red}.f{color:blue} @layer one{.g{color:red}}@layer two{.h{color:blue}} .j{color:red}s.k{color:blue}' },
+    // .b and i.d are gone, .e has a new value as well as a new place, layer two now comes first, and s.k moved into a layer
+    { '/': html, '/x.css': '.a{color:red} .c{color:red} .f{color:blue}.e{color:green} @layer two{.h{color:blue}}@layer one{.g{color:red}} @layer x{s.k{color:blue}}.j{color:red}' }
+  )
+  assert.deepEqual([result.code, result.pages[0].flips], [0, []])
+  assert.deepEqual(result.pages[0].other.map((o) => o.element), ['body > p', 'body > i', 'body > b', 'body > u', 'body > s'])
+})
+
+test('a minifier may merge two rules with one selector', async () => {
+  const html = page(['/x.css'], '<p class="a">1</p>')
+  const result = await check({ '/': html, '/x.css': '.a{color:red}.a{color:blue}' }, { '/': html, '/x.css': '.a{color:red}' })
+  assert.equal(result.pages[0].flips.length, 1)
+})
+
+test('reads a page whose styles and content arrive late, by script', async () => {
+  const late = (order) => ({
+    '/': '<!doctype html><title>t</title><body><div id="app"></div><script type="module">import("/late.js")</script>',
+    '/late.js': { delay: 900, type: 'text/javascript', body: `for (const css of ${JSON.stringify(order)}) document.head.append(Object.assign(document.createElement('style'), { textContent: css })); document.querySelector('#app').innerHTML = '<p class="a b">x</p>'` }
+  })
+  const result = await check(late(['.a{color:red}', '.b{color:blue}']), late(['.b{color:blue}', '.a{color:red}']))
+  assert.equal(result.pages[0].flips.length, 1)
+})
+
+// Random pages, checked against a small cascade model written only for this test.
+test('agrees with a model on random stylesheets', async () => {
+  let seed = 20261224
+  const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n }
+  const properties = { color: ['red', 'blue', 'green'], 'text-align': ['left', 'center', 'right'], 'z-index': ['1', '2', '3'], 'font-weight': ['100', '400', '900'] }
+  const rules = Array.from({ length: 60 }, (_, i) => {
+    const property = Object.keys(properties)[random(4)]
+    return { name: `r${i}`, tag: random(4) === 0, file: random(6), property, value: properties[property][random(3)] }
+  })
+  const elements = Array.from({ length: 80 }, () => [...new Set(Array.from({ length: 12 }, () => random(60)))])
+  const inFiles = (order) => order.flatMap((file) => rules.filter((r) => r.file === file))
+  const orders = [[0, 1, 2, 3, 4, 5], [3, 1, 5, 0, 4, 2]]
+  const wins = (order, element, property) => inFiles(order).filter((r) => r.property === property && element.includes(rules.indexOf(r)))
+    .reduce((best, r) => !best || r.tag >= best.tag ? r : best, undefined)
+  const expected = []
+  elements.forEach((element, i) => {
+    for (const property of Object.keys(properties)) {
+      const [a, b] = orders.map((order) => wins(order, element, property))
+      if (a && a.value !== b.value) expected.push(`${i + 1} ${property} ${a.name} ${b.name}`)
+    }
+  })
+  const site = (order, prefix) => ({
+    '/': page(order.map((f) => `/${f}.css`), elements.map((e) => `<p class="${e.map((i) => prefix + rules[i].name).join(' ')}">x</p>`).join('')),
+    ...Object.fromEntries(order.map((f) => [`/${f}.css`, rules.filter((r) => r.file === f).map((r) => `${r.tag ? 'p' : ''}.${prefix}${r.name}{${r.property}:${r.value}}`).join('')]))
+  })
+  const result = await check(site(orders[0], ''), site(orders[1], 'z'))
+  const actual = result.pages[0].flips.flatMap((f) => f.elements.map((e) =>
+    `${e.match(/\((\d+)\)/)[1]} ${f.property} ${f.development.selector.replace(/^p?\./, '')} ${f.production.selector.replace(/^p?\./, '')}`))
+  assert.ok(expected.length > 40, `the model expects only ${expected.length} flips`)
+  assert.deepEqual(actual.sort(), expected.sort())
+  assert.deepEqual(result.pages[0].other, [])
+})

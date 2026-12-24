@@ -1,0 +1,106 @@
+import { readFileSync } from 'node:fs'
+import { parseArgs } from 'node:util'
+import { launch } from './chrome.js'
+import { compare } from './compare.js'
+import { open } from './page.js'
+import { safe, safeJson } from './text.js'
+
+// Not 1: that is what Node itself, npx and most shells use when something breaks.
+export const FLIPS_FOUND = 20
+
+const HELP = `Usage: cascadeflip <development-url> <production-url> [path ...]
+
+Lists CSS declarations that win in development and lose in production
+only because the stylesheets come in another order.
+
+  --json             print JSON
+  --viewport WxH     window size (default 1280x800)
+  --wait MS          how long a page must stay unchanged before it is read (default 500)
+  --timeout SECONDS  how long a page may take to settle (default 60)
+  --chrome PATH      Chrome, Chromium or Edge (also: CHROME_PATH)
+  --version, --help
+
+Exit codes: 0 no flip, 20 at least one flip, 2 the question could not be answered.
+`
+
+const number = (text, name, unit = 1) => {
+  if (!/^\d{1,7}$/.test(text) || text === '0') throw new Error(`${name} needs a whole number above 0`)
+  return Number(text) * unit
+}
+
+function base(text) {
+  const url = URL.parse(text)
+  if (url?.protocol !== 'http:' && url?.protocol !== 'https:') throw new Error(`not an http or https address: ${text}`)
+  return url
+}
+
+export async function main(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      json: { type: 'boolean' },
+      viewport: { type: 'string', default: '1280x800' },
+      wait: { type: 'string', default: '500' },
+      timeout: { type: 'string', default: '60' },
+      chrome: { type: 'string' },
+      version: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' }
+    }
+  })
+  const say = (text) => new Promise((resolve, reject) => process.stdout.write(text, (error) => error ? reject(error) : resolve()))
+  if (values.help) return await say(HELP), 0
+  if (values.version) return await say(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version + '\n'), 0
+
+  if (positionals.length < 2) throw new Error('give the development address and the production address; see --help')
+  const [dev, production, ...paths] = positionals
+  const size = values.viewport.match(/^(\d{1,5})x(\d{1,5})$/)
+  if (!size) throw new Error('--viewport needs a size such as 1280x800')
+  const settings = {
+    width: number(size[1], '--viewport'),
+    height: number(size[2], '--viewport'),
+    wait: number(values.wait, '--wait'),
+    timeout: number(values.timeout, '--timeout', 1000)
+  }
+  const visits = (paths.length ? paths : ['']).map((path) => [dev, production].map((address) => {
+    const from = base(address)
+    const url = new URL(path || from.href, from)
+    if (url.origin !== from.origin) throw new Error(`not a path: ${path}`)
+    return url.href
+  }))
+
+  const browser = await launch(values.chrome)
+  const pages = []
+  try {
+    for (const [a, b] of visits) {
+      const left = await open(browser, a, settings)
+      const right = await open(browser, b, settings)
+      pages.push(await compare(left, right))
+      await left.close()
+      await right.close()
+    }
+  } finally {
+    await browser.close()
+  }
+  await say(values.json ? safeJson({ viewport: values.viewport, pages }) + '\n' : pages.map(report).join('\n'))
+  return pages.some((page) => page.flips.length) ? FLIPS_FOUND : 0
+}
+
+function report({ development, production, elements, flips, other }) {
+  const lines = [development, `-> ${production}`]
+  for (const { property, development: dev, production: prod, elements: on } of flips) {
+    lines.push('',
+      `  ${property}: ${dev.value} -> ${prod.value}`,
+      `    on ${on[0]}${on.length > 1 ? ` and ${on.length - 1} more` : ''}`,
+      `    development: ${dev.declaration}`,
+      `      ${dev.selector}  ${dev.source}`,
+      `    production: ${prod.declaration}`,
+      `      ${prod.selector}  ${prod.source}`,
+      `      served from ${prod.servedFrom}`)
+  }
+  lines.push('', `  ${flips.length ? count(flips.length, 'order flip') : 'No order flip'}. ${elements.paired} of ${Math.max(elements.development, elements.production)} elements compared.`)
+  if (other.length) lines.push(`  ${count(other.length, 'element')} still ${other.length > 1 ? 'differ' : 'differs'} for another reason, first: ${other[0].element} (${other[0].properties.slice(0, 3).join(', ')}). --json lists all.`)
+  return lines.map(safe).join('\n') + '\n'
+}
+
+const count = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`

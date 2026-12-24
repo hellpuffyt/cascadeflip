@@ -1,0 +1,17 @@
+{
+  "name": "cascadeflip",
+  "version": "0.1.0",
+  "description": "Finds CSS declarations that win in development and lose in production only because the stylesheets load in another order.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "cascadeflip": "bin/cascadeflip.js" },
+  "files": ["bin", "src"],
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "faults": "node tools/faults.js"
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/hellpuffyt/cascadeflip.git" },
+  "keywords": ["css", "cascade", "css-modules", "vite", "nextjs", "stylesheet-order"],
+  "devDependencies": { "vite": "8.4.6" }
+}
