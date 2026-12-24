@@ -57,9 +57,7 @@ exit code starts as 2, and only a finished comparison changes it.
 
 ## 6. Results
 
-These are the results of commit `7c79c53`, before the changes that followed the review.
-
-24 December 2026, macOS 27.0.1 (arm64), Node.js 24.19.0. Not run on Linux yet.
+24 December 2026, commit `c714940`, macOS 27.0.1 (arm64), Node.js 24.19.0. Not run on Linux yet.
 
 `npm test` with Chrome for Testing 159.0.8154.6 (headless shell):
 
@@ -71,7 +69,8 @@ These are the results of commit `7c79c53`, before the changes that followed the 
 ✔ a changed value or a changed selector is another reason, not a flip
 ✔ design tokens on :root, written differently by the minifier
 ✔ order is not blamed for a missing rule, a new value or another layer order
-✔ a minifier may merge two rules with one selector
+✔ no proven flip when something besides the order changed
+✔ exit codes: unclear alone is 2, or 0 if accepted, and a flip is always 20
 ✔ reads a page whose styles and content arrive late, by script
 ✔ agrees with a model on random stylesheets
 ✔ exit code 2: no arguments
@@ -86,6 +85,8 @@ These are the results of commit `7c79c53`, before the changes that followed the 
 ✔ exit code 2: empty page
 ✔ exit code 2: unrelated pages
 ✔ exit code 2: a page that never settles
+✔ exit code 2: a script that never returns
+✔ exit code 2: a browser that never answers
 ✔ exit code 2: no such browser
 ✔ exit code 2: a browser that quits
 ✔ exit code 2: a browser that crashes
@@ -94,14 +95,18 @@ These are the results of commit `7c79c53`, before the changes that followed the 
 ✔ exit code 2 when the program itself is broken: a rejected promise nobody waits for
 ✔ exit code 2 when the program itself is broken: an exception in a callback
 ✔ exit code 2 when the program itself is broken: work that never finishes
+✔ a clean answer says what was not checked, and warns about a login page
+✔ a page that hangs while it is compared
 ✔ --help and --version answer with 0
 ✔ does not wait for helpers that outlive the browser
-✔ Ctrl-C stops the browser too
+✔ SIGINT stops the browser too
+✔ SIGTERM stops the browser too
+✔ SIGHUP stops the browser too
 ✔ stops soon after the answer and leaves no profile behind
 ✔ nothing a page chooses reaches the terminal raw
 ✔ a real Vite app: blue in development, red in production
-ℹ tests 36
-ℹ pass 36
+ℹ tests 43
+ℹ pass 43
 ℹ fail 0
 ℹ skipped 0
 ```
@@ -109,8 +114,8 @@ These are the results of commit `7c79c53`, before the changes that followed the 
 With the full Chrome for Testing 153.0.8010.12:
 
 ```text
-ℹ tests 36
-ℹ pass 36
+ℹ tests 43
+ℹ pass 43
 ℹ fail 0
 ℹ skipped 0
 ```
@@ -122,6 +127,11 @@ caught  specificity is ignored
 caught  cascade layers are ignored
 caught  the proof in the browser is skipped
 caught  a missing rule counts as a flip
+caught  the rank in production is ignored
+caught  an added rule counts as a flip
+caught  one selector, and the values are not compared
+caught  cannot tell looks like all is well
+caught  a browser call has no time limit
 caught  renamed classes are not learned
 caught  the selector is not compared
 caught  the first rule wins instead of the last
@@ -137,10 +147,14 @@ caught  running out of work looks like success
 caught  a crash uses the exit code for flips
 caught  the browser profile is left behind
 caught  helpers of the browser stay behind
-19 of 19 faults caught
+24 of 24 faults caught
 ```
 
-A page with 3,000 elements that all flip took 17 seconds on a busy machine.
+The steps in the README and in `examples/next` were followed from a fresh clone. Next.js 16.5.3 was built with Turbopack
+and with webpack. Both showed the flip on `/two` and none on `/three`.
+
+A page with 3,000 elements that all flip took 17 seconds on a busy machine. That was measured
+before the changes that followed the review.
 
 ## 7. Licences
 
