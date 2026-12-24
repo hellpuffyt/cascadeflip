@@ -15,7 +15,7 @@ Each flip has:
 
 | Field | Meaning |
 |---|---|
-| `property` | The longhand property, for example `background-color`. |
+| `property` | The longhand property, for example `background-color`, or a custom property such as `--text`. |
 | `elements` | CSS selectors for the elements, from the development page. |
 | `development`, `production` | `value` is the computed value. `selector`, `declaration` and `source` describe the rule that wins there, as the development build names it. |
 | `production.servedFrom` | Where the winning rule is in the production build: path, line and column. |

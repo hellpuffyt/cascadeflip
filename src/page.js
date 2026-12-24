@@ -21,7 +21,7 @@ function install() {
       walk(child, child === document.body ? 'body' : `${path} > ${CSS.escape(name)}${total[name] > 1 ? `:nth-of-type(${seen[name]})` : ''}`)
     }
   })(document.documentElement, 'html')
-  const properties = [...getComputedStyle(document.body)]
+  const properties = [...getComputedStyle(document.body)].filter((name) => !name.startsWith('--'))
 
   const still = () => {
     for (const animation of document.getAnimations()) {
@@ -33,6 +33,17 @@ function install() {
     ...(element.id ? [`#${element.id}`] : []),
     ...[...element.attributes].filter((a) => a.value === '' && a.name !== 'class' && a.name !== 'id').map((a) => `[${a.name}]`)
   ]
+
+  // Custom properties are inherited by everything below, so only a value that is new on an element is listed.
+  const variables = () => {
+    const all = new Map()
+    return elements.map((element) => {
+      const own = Object.fromEntries([...element.computedStyleMap()].filter(([name]) => name.startsWith('--')).map(([name, value]) => [name, value.join('').trim()]))
+      all.set(element, own)
+      const above = all.get(element.parentElement) ?? {}
+      return Object.fromEntries(Object.entries(own).filter(([name, value]) => above[name] !== value))
+    })
+  }
 
   globalThis.cascadeflip = {
     elements,
@@ -47,7 +58,7 @@ function install() {
           return ids.get(value)
         })
       })
-      return { url: location.href, properties, strings: [...ids.keys()], values, paths, tokens: elements.map(tokens) }
+      return { url: location.href, properties, strings: [...ids.keys()], values, paths, tokens: elements.map(tokens), variables: variables() }
     },
     /** Lets the given declarations win on one element. Returns the computed values that result. */
     force(index, declarations, wanted) {

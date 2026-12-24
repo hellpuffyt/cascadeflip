@@ -18,6 +18,11 @@ counted as "another reason".
 selector but on no element, as in `:not(.disabled)`, are compared literally. If the build renames them, the flip
 is counted as "another reason".
 
+**Custom properties.** A flipped variable is reported only if it changes a computed style on the page.
+
+**Three or more rules with one selector.** If several weaker rules have the selector that wins in production, only the
+last of them is tried. If that is the wrong one, the flip is counted as "another reason".
+
 **File names** come from the development page: from its source map, from Vite's `data-vite-dev-id`, or from the
 comments webpack writes. Otherwise you get the address of the stylesheet. Vite and webpack do not say which line of
 the original file a rule came from, so no line is given.

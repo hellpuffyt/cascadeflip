@@ -15,6 +15,7 @@ const FAULTS = [
   ['the selector is not compared', 'src/compare.js', 'dev.selectors.some((s) => theirs.has(canonical(s, names)))', 'true', 'cascade', 'another reason'],
   ['the first rule wins instead of the last', 'src/compare.js', 'return list.at(-1)', 'return list[0]', 'cascade', 'known flips: same'],
   ['var() in a shorthand is not expanded', 'src/compare.js', "p.value.includes('var(')", 'false', 'cascade', 'known flips: same'],
+  ['a variable that changes nothing counts', 'src/compare.js', 'left.size < wrong.size', 'left.size <= wrong.size', 'cascade', 'design tokens'],
   ['running transitions are read', 'src/page.js', 'try { animation.finish() }', 'try { }', 'cascade', 'known flips: same'],
   ['the page is read too early', 'src/page.js', ' || loading.size) {', ') {', 'cascade', 'arrive late'],
   ['an error page counts as a page', 'src/page.js', 'if (status >= 400)', 'if (false)', 'cli', 'HTTP'],

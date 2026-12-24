@@ -14,6 +14,7 @@ const CASES = [
   ['variable', '.N1{--c:red;background:var(--c)}', '.N2{background:blue}', '<p class="N1 N2">', { 'background-color': '.N1' }],
   ['variable in one longhand', '.N1{--w:9px;border:var(--w) solid red}', '.N2{border-left-width:2px}', '<p class="N1 N2">', { 'border-left-width': '.N1' }],
   ['nested without &', '.N1{.N2{color:red}}', '.N1 .N2{color:blue}', '<div class="N1"><p class="N2"></p></div>', { color: '.N1 .N2' }],
+  ['custom property', '.N1{--c:red;color:var(--c)}', '.N2{--c:blue}', '<p class="N1 N2">', { '--c': '.N1' }],
   ['relative unit', '.N1{font-size:20px}.N2{padding-left:2em}', '.N1{font-size:10px}.N2{padding-left:1em}', '<p class="N1 N2">', { 'font-size': '.N1', 'padding-left': '.N2' }],
   ['inline style wins', '.N1{color:red}', '.N2{color:blue}', '<p class="N1 N2" style="color:lime">', {}],
   ['media query off', '@media print{.N1{color:red}}', '.N2{color:blue}', '<p class="N1 N2">', {}],
@@ -78,6 +79,19 @@ test('a changed value or a changed selector is another reason, not a flip', asyn
   assert.equal(result.code, 0)
   assert.deepEqual(result.pages[0].flips, [])
   assert.deepEqual(result.pages[0].other.map((o) => o.element), ['body > p', 'body > i', 'body > b'])
+})
+
+test('design tokens on :root, written differently by the minifier', async () => {
+  const html = page(['/x.css'], '<main><p class="a">1</p><p class="a">2</p></main>')
+  const use = '.a{color:var(--text)}'
+  const result = await check(
+    { '/': html, '/x.css': `:root{--text:#ff0000;--unused:1px;--gap:0.5rem}:root{--text:#0000ff;--unused:2px}${use}` },
+    { '/': html, '/x.css': `:root{--text:blue;--unused:2px}:root{--text:red;--unused:1px;--gap:.5rem}${use}` }
+  )
+  const [flip, ...more] = result.pages[0].flips
+  assert.deepEqual([flip.property, flip.elements, flip.development.declaration, flip.production.declaration],
+    ['--text', ['html'], '--text: #0000ff', '--text: #ff0000'])
+  assert.deepEqual([more, result.pages[0].other], [[], []], 'an unused variable changes nothing')
 })
 
 test('order is not blamed for a missing rule, a new value or another layer order', async () => {

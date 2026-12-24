@@ -10,14 +10,14 @@ async function declarations(page, { matchedCSSRules = [] }) {
     const selectors = matching.filter((s) => weight(s) === specificity).map((s) => unnest(s.text, rule.nestingSelectors))
     const written = []
     for (const p of rule.style.cssProperties) {
-      if (!p.range || p.disabled || p.parsedOk === false || p.name.startsWith('--')) continue
+      if (!p.range || p.disabled || p.parsedOk === false) continue
       // With var() the browser does not say which longhands a shorthand sets.
-      const sets = p.longhandProperties?.map((l) => l.name) ?? (p.value.includes('var(') ? await page.longhands(p.name) : [p.name])
+      const sets = p.longhandProperties?.map((l) => l.name) ?? (p.value.includes('var(') && !p.name.startsWith('--') ? await page.longhands(p.name) : [p.name])
       written.push({ ...p, sets: new Set([p.name, ...sets]) })
     }
     const own = new Map()
     for (const property of rule.style.cssProperties) {
-      if (property.disabled || property.parsedOk === false || property.name.startsWith('--')) continue
+      if (property.disabled || property.parsedOk === false) continue
       const previous = own.get(property.name)
       if (previous?.important && !property.important) continue
       const source = written.findLast((p) => p.sets.has(property.name) && Boolean(p.important) === Boolean(property.important))
@@ -119,31 +119,59 @@ export async function compare(dev, production) {
     comparable(snapshot.strings[snapshot.values[i][k]]) !== comparable(wanted(j, name)))
 
   const flips = new Map()
+  async function report(i, name, value, wantedValue, { wins, loses, winsThere }) {
+    const flip = {
+      property: name,
+      development: { value, selector: wins.selectors[0], declaration: `${wins.written.name}: ${wins.written.value}`, source: await dev.locate(wins.place) },
+      production: { value: wantedValue, selector: loses.selectors[0], declaration: `${loses.written.name}: ${loses.written.value}`, source: await dev.locate(loses.place), servedFrom: await production.locate(winsThere.place) }
+    }
+    const key = JSON.stringify(flip)
+    if (!flips.has(key)) flips.set(key, { ...flip, elements: [] })
+    flips.get(key).elements.push(before.paths[i])
+  }
+  const differences = async () => {
+    const now = await dev.snapshot()
+    return new Set(pairs.flatMap(([i, j]) => differing(now, i, j).map((name) => `${i} ${name}`)))
+  }
+
   // Parents come first and keep the production value, so a child that only inherits it stops differing.
   for (const [i, j] of pairs) {
     const changed = differing(before, i, j)
-    if (!changed.length) continue
+    const variables = Object.keys(before.variables[i]).filter((name) => (target.variables[j][name] ?? before.variables[i][name]) !== before.variables[i][name])
+    if (!changed.length && !variables.length) continue
     const here = await dev.matched(i)
     const there = await production.matched(j)
     const ours = await declarations(dev, here)
     const theirs = await declarations(production, there)
-    const suspects = []
-    for (const name of changed) {
+    const suspect = (name) => {
       const wins = winner(ours.get(name) ?? [], here.inlineStyle, name)
       const winsThere = winner(theirs.get(name) ?? [], there.inlineStyle, name)
-      if (!wins || !winsThere) continue
+      if (!wins || !winsThere) return
       const loses = ours.get(name).findLast((d) => d.order < wins.order && d.rank === wins.rank && sameRule(d, winsThere, names))
       // The development winner has to be there in production too, and lose. A minifier drops it only when both
       // rules have one selector. If it is gone for any other reason, the order is not to blame.
       const present = loses && (sameRule(wins, loses, names, names) || theirs.get(name).some((d) => sameRule(wins, d, names)))
-      if (present) suspects.push({ name, wins, loses, winsThere })
+      if (present) return { name, wins, loses, winsThere }
     }
-    if (!suspects.length) continue
+
+    // Builds write the same variable differently (#ff0000, red), so its text proves nothing. What counts is that
+    // elements which use it change to what production shows, and that none moves away from it.
+    for (const s of variables.map(suspect).filter(Boolean)) {
+      const wrong = await differences()
+      const style = await dev.style(i)
+      await dev.force(i, [s.loses.written], [])
+      const left = await differences()
+      if (left.size < wrong.size && [...left].every((d) => wrong.has(d))) await report(i, s.name, before.variables[i][s.name], target.variables[j][s.name], s)
+      else await dev.restore(i, style)
+    }
 
     // The proof: on the development page, let the losing rule win. The result has to be what production shows.
+    const suspects = changed.map(suspect).filter(Boolean)
+    if (!suspects.length) continue
     const style = await dev.style(i)
     const now = await dev.force(i, [], suspects.map((s) => s.name))
-    let proven = suspects
+    // A flip further up can have settled this one already.
+    let proven = suspects.filter((s, k) => comparable(now[k]) !== comparable(wanted(j, s.name)))
     while (proven.length) {
       const values = await dev.force(i, proven.map((s) => s.loses.written), proven.map((s) => s.name))
       const right = proven.filter((s, k) => comparable(values[k]) === comparable(wanted(j, s.name)))
@@ -151,16 +179,7 @@ export async function compare(dev, production) {
       await dev.restore(i, style)
       proven = right
     }
-    for (const { name, wins, loses, winsThere } of proven) {
-      const flip = {
-        property: name,
-        development: { value: now[suspects.findIndex((s) => s.name === name)], selector: wins.selectors[0], declaration: `${wins.written.name}: ${wins.written.value}`, source: await dev.locate(wins.place) },
-        production: { value: wanted(j, name), selector: loses.selectors[0], declaration: `${loses.written.name}: ${loses.written.value}`, source: await dev.locate(loses.place), servedFrom: await production.locate(winsThere.place) }
-      }
-      const key = JSON.stringify(flip)
-      if (!flips.has(key)) flips.set(key, { ...flip, elements: [] })
-      flips.get(key).elements.push(before.paths[i])
-    }
+    for (const s of proven) await report(i, s.name, now[suspects.indexOf(s)], wanted(j, s.name), s)
   }
 
   const after = await dev.snapshot()

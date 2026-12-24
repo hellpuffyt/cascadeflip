@@ -3,16 +3,17 @@
 Your button is blue in development and red in production, and nothing warned you.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pages-dark.png">
-  <img src="docs/images/pages-light.png" width="666" alt="The same page from two servers. On localhost:5173 the Save button is blue. On localhost:4173 it is red.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/vite-dark.png">
+  <img src="docs/images/vite-light.png" width="569" alt="cascadeflip compares localhost:5173/two with localhost:4173/two. background-color: rgb(0, 0, 255) to rgb(255, 0, 0) on body, div, main, button. Development: background #0000ff from button.module.css. Production: background-color #ff0000 from two.module.css. 1 order flip, exit code 20.">
 </picture>
 
 Two CSS rules of equal strength set the same property, so the later one wins. The production build put the
-files in another order. cascadeflip opens both versions in a real browser and names the two rules:
+files in another order. cascadeflip opened both versions in a real browser and named the two rules. This is the
+page it looked at, in development and in production:
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/vite-dark.png">
-  <img src="docs/images/vite-light.png" width="569" alt="cascadeflip compares localhost:5173/two with localhost:4173/two. background-color: rgb(0, 0, 255) to rgb(255, 0, 0) on body, div, main, button. Development: background #0000ff from button.module.css. Production: background-color #ff0000 from two.module.css. 1 order flip, exit code 20.">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/pages-dark.png">
+  <img src="docs/images/pages-light.png" width="666" alt="The same page from two servers. On localhost:5173 the Save button is blue. On localhost:4173 it is red.">
 </picture>
 
 It has been a known problem for years, for example in
@@ -80,7 +81,8 @@ Node.js itself and many other tools exit with 1 when they crash, so cascadeflip 
 4. For each difference it asks the browser which rules match. An order flip needs a development rule that
    loses to another of the same importance, layer and specificity, and that wins in production.
 5. **It then checks the claim.** On the development page it lets the losing rule win. The computed style must
-   become exactly what production shows, or the flip is not reported.
+   become exactly what production shows, or the flip is not reported. For a custom property such as `--text`,
+   the elements that use it must move to their production styles.
 
 Differences with any other cause are counted on a separate line, so "No order flip" does not hide them.
 
@@ -107,7 +109,7 @@ Based on their READMEs, read on 24 December 2026.
 
 | Tool | What it does | Difference |
 |---|---|---|
-| [cssdiff](https://github.com/DorskFR/cssdiff) | Compares computed styles of two built or server-rendered sites, fast and without a browser | The better choice for comparing two builds in CI. It runs no JavaScript, so it cannot read a Vite development server. It says what changed; we found nothing about naming rule order as the cause. |
+| [cssdiff](https://github.com/DorskFR/cssdiff) | Compares computed styles of two built or server-rendered sites, fast and without a browser | The better choice for comparing two builds in CI. It runs no JavaScript, so it cannot read a Vite development server. It may work on a server-rendered `next dev`; we did not try. It says what changed; we found nothing about naming rule order as the cause. |
 | [vite-plugin-css-chunking](https://github.com/SyMind/vite-plugin-css-chunking) | Changes how Vite groups CSS and warns about conflicting import order | Prevents the problem. Vite only. By its own words it "cannot predict the full cascade". |
 | [css-layer-lint](https://github.com/agentscope-ai-java/css-layer-lint) | Checks the order of cascade layers across a project | Layers only. Reads source files, not the page. |
 | [frontend-promotion-guard](https://github.com/Reality-JH/frontend-promotion-guard) | Release gate with computed-style checks and screenshots | You list the styles to check. |
@@ -124,9 +126,12 @@ npm run faults
 
 The tests build pages with known flips and compare the result with the list, once with the same class names
 and once with every class renamed. Another test compares random stylesheets with a small model of the cascade. One
-builds and serves a real Vite app. `npm run faults` puts 18 mistakes into the program, one at a time, and fails
+builds and serves a real Vite app. `npm run faults` puts 19 mistakes into the program, one at a time, and fails
 if the tests miss one. The Next.js app in [examples/next](examples/next) was checked by hand on macOS with
 version 16.5.3, built with Turbopack and with webpack. It is not part of the automatic tests.
+
+So far the tests have run on macOS (Apple silicon) with Node.js 24.19 and Chrome for Testing 153 and 159. CI is set up
+for Linux and macOS with Node.js 22.12 and 24.
 
 ## Licence
 
