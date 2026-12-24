@@ -61,12 +61,12 @@ class names differ between the two builds:
 | `--json` | Print JSON, with every element concerned. See [docs/json.md](docs/json.md). |
 | `--viewport WxH` | Window size. The default is 1280x800. Media queries depend on it. |
 | `--wait MS` | How long a page must stay unchanged before it is read. The default is 500. Raise it if content arrives late. |
-| `--timeout SECONDS` | How long a page may take to settle. The default is 60. |
+| `--timeout SECONDS` | How long a page may take to settle, and to answer each question after that. The default is 60. |
 | `--chrome PATH` | The browser to use. |
 
 | Exit code | Meaning |
 |---|---|
-| 0 | No order flip on these pages. |
+| 0 | No proven order flip on these pages. The output lists what was not checked. |
 | 20 | At least one order flip. |
 | 2 | The question could not be answered: a page failed to load, the pages do not match, or cascadeflip broke. |
 
@@ -79,12 +79,15 @@ Node.js itself and many other tools exit with 1 when they crash, so cascadeflip 
 3. CSS Modules can give a class another name in each build. Paired elements carry their classes in the same
    order, so cascadeflip learns the names from them. It knows no bundler's naming scheme.
 4. For each difference it asks the browser which rules match. An order flip needs a development rule that
-   loses to another of the same importance, layer and specificity, and that wins in production.
+   loses to another of the same importance, layer and specificity. In production both must be there, again equally
+   strong, in the opposite order.
 5. **It then checks the claim.** On the development page it lets the losing rule win. The computed style must
    become exactly what production shows, or the flip is not reported. For a custom property such as `--text`,
    the elements that use it must move to their production styles.
 
-Differences with any other cause are counted on a separate line, so "No order flip" does not hide them.
+Differences with any other cause are counted on a separate line. If a rule is missing from production, the order may
+or may not be the cause: a minifier can merge two rules that have one selector, and a purger or a media query can
+remove one. cascadeflip then prints "order or missing rule, cannot tell", and does not count it as a flip.
 
 ## What it does not do
 
@@ -94,8 +97,8 @@ Differences with any other cause are counted on a separate line, so "No order fl
 - **It does not check `::before`, `::after`, shadow DOM, iframes or pages behind a login.**
 - **It needs the same markup in both builds.** Elements without a partner are skipped. The last line says how
   many were compared.
-- **It does not report a changed order of cascade layers as a flip.** That, a missing rule and a changed value
-  all count as "another reason".
+- **It does not report a changed order of cascade layers as a flip.** That and a changed value count as "another
+  reason".
 - **It cannot always give a line number.** Turbopack gives the line. Vite and webpack development servers give
   the file only.
 - **It does not fix the order.** Usual ways out: import shared styles before page styles, use `@layer`, or make
@@ -126,7 +129,7 @@ npm run faults
 
 The tests build pages with known flips and compare the result with the list, once with the same class names
 and once with every class renamed. Another test compares random stylesheets with a small model of the cascade. One
-builds and serves a real Vite app. `npm run faults` puts 19 mistakes into the program, one at a time, and fails
+builds and serves a real Vite app. `npm run faults` puts 23 mistakes into the program, one at a time, and fails
 if the tests miss one. The Next.js app in [examples/next](examples/next) was checked by hand on macOS with
 version 16.5.3, built with Turbopack and with webpack. It is not part of the automatic tests.
 

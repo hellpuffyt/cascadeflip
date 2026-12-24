@@ -44,12 +44,20 @@ and the browser has to compute exactly the production value.
 - With the full Chrome instead of the headless shell, helper processes kept the pipes open, and the program waited
   for ever. Now the whole process group is stopped.
 
+An independent review of commit `fd0b61b` then found four cases where the order was blamed although something else had
+changed: a winner moved into a layer, one of two rules with one selector removed, and a media or supports query that
+stopped matching. The tool had looked only for the winner's selector in production, not at its strength or place. Both
+rules must now be there, equally strong and in the opposite order. A missing, added or changed rule is "cannot tell".
+The review also led to a time limit on every browser call, the "Not checked" line and the warning about redirects.
+
 ## 5. Exit codes
 
 Node.js exits with 1 on a crash and with 0 if it runs out of work while a promise is still open. So 1 is never used, the
 exit code starts as 2, and only a finished comparison changes it.
 
 ## 6. Results
+
+These are the results of commit `7c79c53`, before the changes that followed the review.
 
 24 December 2026, macOS 27.0.1 (arm64), Node.js 24.19.0. Not run on Linux yet.
 

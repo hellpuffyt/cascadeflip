@@ -92,7 +92,9 @@ export async function open(browser, url, { width, height, wait, timeout }) {
   const { browserContextId } = await browser.send('Target.createBrowserContext')
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId })
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true })
-  const send = (method, params) => browser.send(method, params, sessionId)
+  let deadline = Date.now() + timeout
+  const send = (method, params) => browser.send(method, params, sessionId, Math.min(timeout, Math.max(1, deadline - Date.now())))
+    .catch((error) => { throw new Error(`${url}: ${error.message}`) })
 
   const sheets = new Map()
   const loading = new Map()
@@ -112,11 +114,7 @@ export async function open(browser, url, { width, height, wait, timeout }) {
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
   frame = (await send('Page.getFrameTree')).frameTree.frame.id
 
-  const deadline = Date.now() + timeout
-  let timer
-  const tooLate = new Promise((resolve) => { timer = setTimeout(resolve, timeout, { errorText: `no answer in ${timeout / 1000} s` }) })
-  const { errorText } = await Promise.race([send('Page.navigate', { url }), tooLate])
-  clearTimeout(timer)
+  const { errorText } = await send('Page.navigate', { url })
   if (errorText) throw new Error(`could not open ${url}: ${errorText}`)
 
   // A development server adds styles by script and may reload once, so wait until nothing changes any more.
@@ -132,6 +130,7 @@ export async function open(browser, url, { width, height, wait, timeout }) {
     if (now > deadline) throw new Error(`${url} did not settle in ${timeout / 1000} s ${[...loading.values()].slice(0, 3).join(' ')}`)
     await sleep(50)
   }
+  deadline = Infinity // from here on every single call has the full time
   if (status >= 400) throw new Error(`${url} answered with HTTP ${status}`)
 
   const { executionContextId: contextId } = await send('Page.createIsolatedWorld', { frameId: frame, worldName: 'cascadeflip' })

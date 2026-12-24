@@ -15,7 +15,7 @@ const PLACES = [
   '/usr/bin/microsoft-edge'
 ]
 
-export async function launch(path = process.env.CHROME_PATH || PLACES.find((p) => existsSync(p))) {
+export async function launch(timeout, path = process.env.CHROME_PATH || PLACES.find((p) => existsSync(p))) {
   if (!path) throw new Error('no Chrome, Chromium or Edge found; give its path with --chrome or CHROME_PATH')
   const profile = mkdtempSync(join(tmpdir(), 'cascadeflip-'))
   const child = spawn(path, [
@@ -71,15 +71,22 @@ export async function launch(path = process.env.CHROME_PATH || PLACES.find((p) =
     try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) } catch { /* the system clears its temp folder */ }
   }
   process.once('exit', cleanup)
-  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) process.once(signal, () => process.exit(code))
+  for (const [signal, code] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) process.once(signal, () => process.exit(code))
 
   return {
     listeners,
-    send(method, params = {}, sessionId) {
+    /** Every call has a limit: a page whose script never returns answers nothing. */
+    send(method, params = {}, sessionId, limit = timeout) {
       return new Promise((resolve, reject) => {
         if (gone) return reject(gone)
-        waiting.set(++nextId, { method, resolve, reject })
-        child.stdio[3].write(JSON.stringify({ id: nextId, method, params, sessionId }) + '\0')
+        const id = ++nextId
+        const timer = setTimeout(() => {
+          waiting.delete(id)
+          reject(new Error(`the browser did not answer in ${timeout / 1000} s (${method})`))
+        }, limit)
+        const done = (settle) => (value) => { clearTimeout(timer); settle(value) }
+        waiting.set(id, { method, resolve: done(resolve), reject: done(reject) })
+        child.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0')
       })
     },
     async close() {

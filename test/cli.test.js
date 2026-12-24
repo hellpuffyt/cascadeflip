@@ -10,6 +10,8 @@ import { BIN, check, page, run, serve } from './helpers.js'
 const folder = mkdtempSync(join(tmpdir(), 'cascadeflip-test-'))
 after(() => rmSync(folder, { recursive: true, force: true }))
 const site = await serve({
+  '/busy': page([], '<p>x</p><script>setTimeout(() => { for (;;); }, 300)</script>'), '/login': page([], '<p>x</p>'),
+  '/account': page([], '<script>location.replace("/login")</script>'),
   '/': page([], '<p>x</p>'), '/empty': page([], ''), '/broken': { status: 500, body: page([], '<p>x</p>') },
   '/long': page([], '<ul>' + '<li>x</li>'.repeat(20) + '</ul>'), '/stuck': page([], '<script>setInterval(() => document.body.append("x", document.createElement("b")), 50)</script>')
 })
@@ -45,6 +47,8 @@ const failures = {
   'empty page': [[site.url, `${site.url}/empty`], /empty/],
   'unrelated pages': [[site.url, `${site.url}/long`], /differ too much/],
   'a page that never settles': [[`${site.url}/stuck`, site.url, '--timeout', '2'], /did not settle/],
+  'a script that never returns': [[`${site.url}/busy`, site.url, '--timeout', '3'], /did not settle|did not answer/],
+  'a browser that never answers': [[site.url, site.url, '--timeout', '1', '--chrome', program('silent', 'exec sleep 30')], /did not answer in 1 s/],
   'no such browser': [[site.url, site.url, '--chrome', join(folder, 'none')], /could not start/],
   'a browser that quits': [[site.url, site.url, '--chrome', program('quits', 'echo no display >&2; exit 1')], /exit code 1.*no display/s],
   'a browser that crashes': [[site.url, site.url, '--chrome', program('crashes', 'kill -SEGV $$')], /SIGSEGV/]
@@ -77,6 +81,25 @@ for (const [name, code] of Object.entries(bugs)) {
   })
 }
 
+test('a clean answer says what was not checked, and warns about a login page', async () => {
+  const plain = await run([site.url, site.url])
+  assert.equal(plain.code, 0)
+  assert.match(plain.stdout, /\nNot checked: pseudo-elements, hover and focus, shadow DOM, iframes, navigation inside the app, other window sizes\.\n$/)
+  assert.doesNotMatch(plain.stdout, /Warning/)
+  const moved = await run([site.url, site.url, '/account'])
+  assert.match(moved.stdout, /\/login\n {2}Warning: both addresses led to another one/)
+  const json = JSON.parse((await run([site.url, site.url, '/account', '--json'])).stdout)
+  assert.deepEqual([json.notChecked.length, json.pages[0].redirected], [6, true])
+})
+
+test('a page that hangs while it is compared', async () => {
+  const slow = await serve({ '/': page([], '<p>x</p><script>setTimeout(() => { for (;;); }, 2500)</script>') })
+  const result = await run([slow.url, site.url, '--wait', '1200', '--timeout', '6'])
+  slow.close()
+  assert.equal(result.code, 2)
+  assert.match(result.stderr, /did not (answer|settle)/)
+})
+
 test('--help and --version answer with 0', async () => {
   assert.match((await run(['--help'])).stdout, /Exit codes/)
   const { code, stdout } = await run(['--version'])
@@ -92,14 +115,14 @@ test('does not wait for helpers that outlive the browser', async () => {
   await gone(Number(readFileSync(join(folder, 'helper'), 'utf8')))
 })
 
-test('Ctrl-C stops the browser too', async () => {
+for (const [signal, exit] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) test(`${signal} stops the browser too`, async () => {
   const temp = mkdtempSync(join(folder, 'int-'))
-  const chrome = program('waits', `echo $$ > '${folder}/waits.pid'; exec sleep 30`)
+  const chrome = program(`waits${exit}`, `echo $$ > '${folder}/waits${exit}.pid'; exec sleep 30`)
   const child = spawn(process.execPath, [BIN, site.url, site.url, '--chrome', chrome], { env: { ...process.env, TMPDIR: temp } })
   const ended = new Promise((resolve) => child.on('exit', resolve))
-  const pid = await until(() => Number(readFileSync(join(folder, 'waits.pid'), 'utf8')))
-  child.kill('SIGINT')
-  assert.equal(await ended, 130)
+  const pid = await until(() => Number(readFileSync(join(folder, `waits${exit}.pid`), 'utf8')))
+  child.kill(signal)
+  assert.equal(await ended, exit)
   await gone(pid)
   assert.deepEqual(readdirSync(temp), [])
 })

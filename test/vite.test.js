@@ -19,7 +19,7 @@ test('a real Vite app: blue in development, red in production', async () => {
     const { code, stdout, stderr } = await run([...addresses, '/one', '/two', '--json'], { cwd: root })
     assert.equal(code, 20, stderr)
     const [one, two] = JSON.parse(stdout).pages
-    assert.deepEqual([one.flips, one.other, two.other], [[], [], []])
+    assert.deepEqual([one.flips, one.unclear, one.other, two.unclear, two.other], [[], [], [], [], []])
     assert.equal(two.flips.length, 1)
     const [{ property, development, production }] = two.flips
     assert.deepEqual([property, development.value, development.source, production.value, production.source],

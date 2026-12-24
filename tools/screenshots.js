@@ -17,7 +17,7 @@ const frame = ([back, text, line, accent], content, style = '') => `<!doctype ht
   * { margin: 0; box-sizing: border-box } body { width: max-content; font: 14px/1.5 Menlo, "DejaVu Sans Mono", monospace; background: ${back}; color: ${text} }
   #shot { padding: 18px 22px; border: 1px solid ${line} } pre { font: inherit } b { color: ${accent} } ${style}</style><div id="shot">${content}</div>`
 
-const browser = await launch()
+const browser = await launch(60_000)
 async function shoot({ url, html, file, width = 1400, height = 900, whole }) {
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank' })
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true })

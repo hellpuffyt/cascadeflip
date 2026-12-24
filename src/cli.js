@@ -16,11 +16,11 @@ only because the stylesheets come in another order.
   --json             print JSON
   --viewport WxH     window size (default 1280x800)
   --wait MS          how long a page must stay unchanged before it is read (default 500)
-  --timeout SECONDS  how long a page may take to settle (default 60)
+  --timeout SECONDS  how long a page may take to settle or answer (default 60)
   --chrome PATH      Chrome, Chromium or Edge (also: CHROME_PATH)
   --version, --help
 
-Exit codes: 0 no flip, 20 at least one flip, 2 the question could not be answered.
+Exit codes: 0 no proven flip, 20 at least one flip, 2 the question could not be answered.
 `
 
 const number = (text, name, unit = 1) => {
@@ -69,28 +69,41 @@ export async function main(argv) {
     return url.href
   }))
 
-  const browser = await launch(values.chrome)
+  const browser = await launch(settings.timeout, values.chrome)
   const pages = []
   try {
     for (const [a, b] of visits) {
       const left = await open(browser, a, settings)
       const right = await open(browser, b, settings)
-      pages.push(await compare(left, right))
+      const page = await compare(left, right)
+      pages.push({ ...page, redirected: moved(a, page.development) && moved(b, page.production) })
       await left.close()
       await right.close()
     }
   } finally {
     await browser.close()
   }
-  await say(values.json ? safeJson({ viewport: values.viewport, pages }) + '\n' : pages.map(report).join('\n'))
-  return pages.some((page) => page.flips.length) ? FLIPS_FOUND : 0
+  const code = pages.some((page) => page.flips.length) ? FLIPS_FOUND : 0
+  await say(values.json ? safeJson({ viewport: values.viewport, notChecked: NOT_CHECKED, pages }) + '\n'
+    : pages.map(report).join('\n') + (code ? '' : `\nNot checked: ${NOT_CHECKED.join(', ')}.\n`))
+  return code
 }
 
-function report({ development, production, elements, flips, other }) {
+const NOT_CHECKED = ['pseudo-elements', 'hover and focus', 'shadow DOM', 'iframes', 'navigation inside the app', 'other window sizes']
+
+/** Did the page end on another address? A slash at the end and the part after # do not count. */
+function moved(asked, reached) {
+  const plain = (address) => { const { origin, pathname, search } = new URL(address); return origin + pathname.replace(/\/$/, '') + search }
+  return plain(asked) !== plain(reached)
+}
+
+function report({ development, production, elements, flips, unclear, other, redirected }) {
   const lines = [development, `-> ${production}`]
-  for (const { property, development: dev, production: prod, elements: on } of flips) {
+  if (redirected) lines.push('  Warning: both addresses led to another one, shown above. Is it the page you meant?')
+  for (const { property, reason, development: dev, production: prod, elements: on } of [...flips, ...unclear]) {
     lines.push('',
       `  ${property}: ${dev.value} -> ${prod.value}`,
+      ...(reason ? [`    ${reason}`] : []),
       `    on ${on[0]}${on.length > 1 ? ` and ${on.length - 1} more` : ''}`,
       `    development: ${dev.declaration}`,
       `      ${dev.selector}  ${dev.source}`,
@@ -98,7 +111,8 @@ function report({ development, production, elements, flips, other }) {
       `      ${prod.selector}  ${prod.source}`,
       `      served from ${prod.servedFrom}`)
   }
-  lines.push('', `  ${flips.length ? count(flips.length, 'order flip') : 'No order flip'}. ${elements.paired} of ${Math.max(elements.development, elements.production)} elements compared.`)
+  lines.push('', `  ${flips.length ? count(flips.length, 'order flip') : unclear.length ? 'No proven order flip' : 'No order flip'}. ${elements.paired} of ${Math.max(elements.development, elements.production)} elements compared.`)
+  if (unclear.length) lines.push(`  ${count(unclear.length, 'difference')} where the cause is not certain, not counted.`)
   if (other.length) lines.push(`  ${count(other.length, 'element')} still ${other.length > 1 ? 'differ' : 'differs'} for another reason, first: ${other[0].element} (${other[0].properties.slice(0, 3).join(', ')}). --json lists all.`)
   return lines.map(safe).join('\n') + '\n'
 }

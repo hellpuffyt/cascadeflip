@@ -51,7 +51,7 @@ for (const [title, rename] of [['same class names', undefined], ['every class re
       const properties = Object.fromEntries(Object.entries(expected).map(([p, s]) => [p, at(s, i)]))
       assert.deepEqual(actual[i], properties, name)
     })
-    assert.deepEqual(result.pages[0].other, [], 'order explains every difference')
+    assert.deepEqual([result.pages[0].unclear, result.pages[0].other], [[], []], 'order explains every difference')
     assert.equal(result.code, 20)
   })
 }
@@ -91,7 +91,7 @@ test('design tokens on :root, written differently by the minifier', async () => 
   const [flip, ...more] = result.pages[0].flips
   assert.deepEqual([flip.property, flip.elements, flip.development.declaration, flip.production.declaration],
     ['--text', ['html'], '--text: #0000ff', '--text: #ff0000'])
-  assert.deepEqual([more, result.pages[0].other], [[], []], 'an unused variable changes nothing')
+  assert.deepEqual([more, result.pages[0].unclear, result.pages[0].other], [[], [], []], 'an unused variable changes nothing')
 })
 
 test('order is not blamed for a missing rule, a new value or another layer order', async () => {
@@ -102,13 +102,33 @@ test('order is not blamed for a missing rule, a new value or another layer order
     { '/': html, '/x.css': '.a{color:red} .c{color:red} .f{color:blue}.e{color:green} @layer two{.h{color:blue}}@layer one{.g{color:red}} @layer x{s.k{color:blue}}.j{color:red}' }
   )
   assert.deepEqual([result.code, result.pages[0].flips], [0, []])
-  assert.deepEqual(result.pages[0].other.map((o) => o.element), ['body > p', 'body > i', 'body > b', 'body > u', 'body > s'])
+  assert.deepEqual(result.pages[0].other.map((o) => o.element), ['body > i', 'body > b', 'body > u', 'body > s'])
+  assert.deepEqual(result.pages[0].unclear.map((u) => [u.reason, u.elements]), [['order or missing rule, cannot tell', ['body > p']]])
 })
 
-test('a minifier may merge two rules with one selector', async () => {
-  const html = page(['/x.css'], '<p class="a">1</p>')
-  const result = await check({ '/': html, '/x.css': '.a{color:red}.a{color:blue}' }, { '/': html, '/x.css': '.a{color:red}' })
-  assert.equal(result.pages[0].flips.length, 1)
+// [name, development, production, what the tool says]
+const DOUBTFUL = [
+  ['the winner moved into a layer', '.N1{color:red}.N2{color:blue}', '.N1{color:red}@layer x{.N2{color:blue}}', 'other'],
+  ['both rules had one selector and one is gone', '.N1{color:red}.N1{color:blue}', '.N1{color:red}', 'missing'],
+  ['a media query stopped matching', '.N1{color:red}@media(min-width:600px){.N1{color:blue}}', '.N1{color:red}@media(min-width:1400px){.N1{color:blue}}', 'missing'],
+  ['a supports query stopped matching', '.N1{color:red}@supports(color:red){.N1{color:blue}}', '.N1{color:red}@supports(foo:bar){.N1{color:blue}}', 'missing'],
+  ['one of two winners is gone', '.N2{color:green}.N1{color:red}.N2{color:blue}', '.N2{color:green}.N1{color:red}', 'missing'],
+  ['a media query started matching', '.N1{color:red}.N2{color:blue}@media(min-width:1400px){.N1{color:red}}', '.N1{color:red}.N2{color:blue}@media(min-width:600px){.N1{color:red}}', 'added'],
+  ['one selector, new value', '.N1{color:red}.N1{color:blue}', '.N1{color:red}.N1{color:red}', 'changed'],
+  ['a variable, one selector, new value', '.N1{--v:red;color:var(--v)}.N1{--v:blue}', '.N1{--v:red;color:var(--v)}.N1{--v:red}', 'changed']
+]
+test('no proven flip when something besides the order changed', async () => {
+  const html = page(['/x.css'], DOUBTFUL.map((_, i) => `<section><p class="c${i}a c${i}b">x</p></section>`).join(''))
+  const css = (side) => DOUBTFUL.map((c, i) => at(c[side], i)).join('\n')
+  const result = await check({ '/': html, '/x.css': css(1) }, { '/': html, '/x.css': css(2) })
+  const [{ flips, unclear, other }] = result.pages
+  const said = DOUBTFUL.map(([name], i) => {
+    const element = `body > section:nth-of-type(${i + 1}) > p`
+    const reason = unclear.find((u) => u.elements.includes(element))?.reason
+    return [name, reason ? reason.match(/^order or (\w+) .*, cannot tell$/)[1] : other.some((o) => o.element === element) ? 'other' : 'nothing']
+  })
+  assert.deepEqual(said, DOUBTFUL.map(([name, , , expected]) => [name, expected]))
+  assert.deepEqual([result.code, flips], [0, []])
 })
 
 test('reads a page whose styles and content arrive late, by script', async () => {

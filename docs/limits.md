@@ -28,6 +28,11 @@ comments webpack writes. Otherwise you get the address of the stylesheet. Vite a
 the original file a rule came from, so no line is given.
 
 **The first address has to be the unminified one.** The losing rule is looked up there. A minifier can remove it.
+If it merged two rules with one selector in production, only one is left, and the answer is "order or missing rule,
+cannot tell".
+
+**Rules that come twice.** If production has one more copy of the winning rule than development, for example because two
+files contain it, the answer is "order or added rule, cannot tell".
 
 **Image addresses** (`url(...)`) are not compared, because builds rename the files. Font names that differ between
 builds are counted as "another reason".

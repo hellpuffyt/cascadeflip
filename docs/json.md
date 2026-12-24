@@ -5,11 +5,14 @@
 | Field | Meaning |
 |---|---|
 | `viewport` | Window size, for example `1280x800`. |
+| `notChecked` | What cascadeflip never looks at. |
 | `pages[]` | One entry for each path. |
+| `pages[].redirected` | `true` if both addresses led to another one, for example a login page. |
 | `pages[].development`, `.production` | The addresses after any redirect. |
 | `pages[].elements` | `development` and `production` count the elements on each page, `paired` those that were compared. |
 | `pages[].flips[]` | One entry for each property and pair of rules. |
-| `pages[].other[]` | `element` and `properties` that still differ when all flips are accounted for. |
+| `pages[].unclear[]` | Like `flips`, with a `reason`. The order may be the cause, but it is not proven. Not counted for the exit code. |
+| `pages[].other[]` | `element` and `properties` that still differ when flips and unclear differences are accounted for. |
 
 Each flip has:
 

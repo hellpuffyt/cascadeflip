@@ -98,6 +98,23 @@ const sameRule = (dev, production, names, theirNames) => {
     dev.selectors.some((s) => theirs.has(canonical(s, names)))
 }
 
+/**
+ * Is the order to blame? In production the two rules must be equally strong and stand the other way round.
+ * Returns nothing if something else decided, and a `doubt` if a rule came or went, because then nobody can tell.
+ */
+function judge(wins, loses, winsThere, ours, theirs, names) {
+  const copies = (rule) => [ours.filter((d) => sameRule(d, rule, names, names)).length, theirs.filter((d) => sameRule(rule, d, names)).length]
+  const [had, has] = copies(wins)
+  if (has < had) return { doubt: 'order or missing rule, cannot tell' }
+  const beaten = theirs.findLast((d) => d.order < winsThere.order && d.rank === winsThere.rank && sameRule(wins, d, names))
+  if (!beaten) return
+  const [hadLoser, hasLoser] = copies(loses)
+  if (hasLoser > hadLoser) return { doubt: 'order or added rule, cannot tell' }
+  // With one selector for both, only the values can show which is which.
+  return { beaten, twins: sameRule(wins, loses, names, names) }
+}
+const CHANGED = 'order or changed value, cannot tell'
+
 // Addresses of images and fonts differ between builds, so they do not count as a difference.
 const comparable = (value) => value.replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, 'url()')
 
@@ -119,19 +136,36 @@ export async function compare(dev, production) {
     comparable(snapshot.strings[snapshot.values[i][k]]) !== comparable(wanted(j, name)))
 
   const flips = new Map()
-  async function report(i, name, value, wantedValue, { wins, loses, winsThere }) {
+  const unclear = new Map()
+  async function report(i, name, value, wantedValue, { wins, loses, winsThere, doubt }) {
     const flip = {
       property: name,
+      ...(doubt && { reason: doubt }),
       development: { value, selector: wins.selectors[0], declaration: `${wins.written.name}: ${wins.written.value}`, source: await dev.locate(wins.place) },
       production: { value: wantedValue, selector: loses.selectors[0], declaration: `${loses.written.name}: ${loses.written.value}`, source: await dev.locate(loses.place), servedFrom: await production.locate(winsThere.place) }
     }
     const key = JSON.stringify(flip)
-    if (!flips.has(key)) flips.set(key, { ...flip, elements: [] })
-    flips.get(key).elements.push(before.paths[i])
+    const list = doubt ? unclear : flips
+    if (!list.has(key)) list.set(key, { ...flip, elements: [] })
+    list.get(key).elements.push(before.paths[i])
   }
   const differences = async () => {
     const now = await dev.snapshot()
     return new Set(pairs.flatMap(([i, j]) => differing(now, i, j).map((name) => `${i} ${name}`)))
+  }
+
+  /** The same proof backwards: if the beaten variable wins in production, do these styles become those of development? */
+  async function undone(j, { beaten }, settled) {
+    const style = await production.style(j)
+    await production.force(j, [beaten.written], [])
+    const now = await production.snapshot()
+    await production.restore(j, style)
+    const partner = new Map(pairs)
+    return settled.every((key) => {
+      const [i, name] = key.split(' ')
+      return comparable(now.strings[now.values[partner.get(Number(i))][column.get(name)]]) ===
+        comparable(before.strings[before.values[i][before.properties.indexOf(name)]])
+    })
   }
 
   // Parents come first and keep the production value, so a child that only inherits it stops differing.
@@ -148,10 +182,8 @@ export async function compare(dev, production) {
       const winsThere = winner(theirs.get(name) ?? [], there.inlineStyle, name)
       if (!wins || !winsThere) return
       const loses = ours.get(name).findLast((d) => d.order < wins.order && d.rank === wins.rank && sameRule(d, winsThere, names))
-      // The development winner has to be there in production too, and lose. A minifier drops it only when both
-      // rules have one selector. If it is gone for any other reason, the order is not to blame.
-      const present = loses && (sameRule(wins, loses, names, names) || theirs.get(name).some((d) => sameRule(wins, d, names)))
-      if (present) return { name, wins, loses, winsThere }
+      const verdict = loses && judge(wins, loses, winsThere, ours.get(name), theirs.get(name), names)
+      if (verdict) return { name, wins, loses, winsThere, ...verdict }
     }
 
     // Builds write the same variable differently (#ff0000, red), so its text proves nothing. What counts is that
@@ -161,8 +193,10 @@ export async function compare(dev, production) {
       const style = await dev.style(i)
       await dev.force(i, [s.loses.written], [])
       const left = await differences()
-      if (left.size < wrong.size && [...left].every((d) => wrong.has(d))) await report(i, s.name, before.variables[i][s.name], target.variables[j][s.name], s)
-      else await dev.restore(i, style)
+      if (left.size < wrong.size && [...left].every((d) => wrong.has(d))) {
+        if (s.twins && !await undone(j, s, [...wrong].filter((d) => !left.has(d)))) s.doubt = CHANGED
+        await report(i, s.name, before.variables[i][s.name], target.variables[j][s.name], s)
+      } else await dev.restore(i, style)
     }
 
     // The proof: on the development page, let the losing rule win. The result has to be what production shows.
@@ -179,10 +213,17 @@ export async function compare(dev, production) {
       await dev.restore(i, style)
       proven = right
     }
+    const twins = proven.filter((s) => s.twins)
+    if (twins.length) {
+      const styleThere = await production.style(j)
+      const values = await production.force(j, twins.map((s) => s.beaten.written), twins.map((s) => s.name))
+      await production.restore(j, styleThere)
+      twins.forEach((s, k) => { if (comparable(values[k]) !== comparable(now[suspects.indexOf(s)])) s.doubt = CHANGED })
+    }
     for (const s of proven) await report(i, s.name, now[suspects.indexOf(s)], wanted(j, s.name), s)
   }
 
   const after = await dev.snapshot()
   const other = pairs.map(([i, j]) => ({ element: before.paths[i], properties: differing(after, i, j) })).filter((o) => o.properties.length)
-  return { development: before.url, production: target.url, elements, flips: [...flips.values()], other }
+  return { development: before.url, production: target.url, elements, flips: [...flips.values()], unclear: [...unclear.values()], other }
 }
