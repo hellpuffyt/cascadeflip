@@ -31,6 +31,10 @@ the original file a rule came from, so no line is given.
 If it merged two rules with one selector in production, only one is left, and the answer is "order or missing rule,
 cannot tell".
 
+**"Cannot tell" ends with exit code 2**, so that CI does not pass on an open question. A media query that differs
+between the builds on purpose causes it too. `--allow-unclear` accepts all such findings on the pages of that run, not a
+single one. They are still printed.
+
 **Rules that come twice.** If production has one more copy of the winning rule than development, for example because two
 files contain it, the answer is "order or added rule, cannot tell".
 

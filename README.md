@@ -62,13 +62,14 @@ class names differ between the two builds:
 | `--viewport WxH` | Window size. The default is 1280x800. Media queries depend on it. |
 | `--wait MS` | How long a page must stay unchanged before it is read. The default is 500. Raise it if content arrives late. |
 | `--timeout SECONDS` | How long a page may take to settle, and to answer each question after that. The default is 60. |
+| `--allow-unclear` | Exit with 0 instead of 2 if the only findings are "cannot tell". |
 | `--chrome PATH` | The browser to use. |
 
 | Exit code | Meaning |
 |---|---|
 | 0 | No proven order flip on these pages. The output lists what was not checked. |
 | 20 | At least one order flip. |
-| 2 | The question could not be answered: a page failed to load, the pages do not match, or cascadeflip broke. |
+| 2 | The question could not be answered: the only findings are "cannot tell", a page failed to load, the pages do not match, or cascadeflip broke. |
 
 Node.js itself and many other tools exit with 1 when they crash, so cascadeflip never uses 1.
 
@@ -87,7 +88,9 @@ Node.js itself and many other tools exit with 1 when they crash, so cascadeflip 
 
 Differences with any other cause are counted on a separate line. If a rule is missing from production, the order may
 or may not be the cause: a minifier can merge two rules that have one selector, and a purger or a media query can
-remove one. cascadeflip then prints "order or missing rule, cannot tell", and does not count it as a flip.
+remove one. cascadeflip then prints "order or missing rule, cannot tell", and exits with 2, because it
+cannot say that all is well. If you know the reason, for example a media query that differs on purpose, accept these
+with `--allow-unclear`. A proven flip still exits with 20.
 
 ## What it does not do
 
@@ -129,7 +132,7 @@ npm run faults
 
 The tests build pages with known flips and compare the result with the list, once with the same class names
 and once with every class renamed. Another test compares random stylesheets with a small model of the cascade. One
-builds and serves a real Vite app. `npm run faults` puts 23 mistakes into the program, one at a time, and fails
+builds and serves a real Vite app. `npm run faults` puts 24 mistakes into the program, one at a time, and fails
 if the tests miss one. The Next.js app in [examples/next](examples/next) was checked by hand on macOS with
 version 16.5.3, built with Turbopack and with webpack. It is not part of the automatic tests.
 

@@ -1,6 +1,6 @@
 # JSON output
 
-`--json` prints one object. Exit codes are the same as without it.
+`--json` prints one object. Exit codes are the same as without it. With exit code 2 there is JSON only if the pages could be compared.
 
 | Field | Meaning |
 |---|---|
@@ -11,7 +11,7 @@
 | `pages[].development`, `.production` | The addresses after any redirect. |
 | `pages[].elements` | `development` and `production` count the elements on each page, `paired` those that were compared. |
 | `pages[].flips[]` | One entry for each property and pair of rules. |
-| `pages[].unclear[]` | Like `flips`, with a `reason`. The order may be the cause, but it is not proven. Not counted for the exit code. |
+| `pages[].unclear[]` | Like `flips`, with a `reason`. The order may be the cause, but it is not proven. Without a flip, the exit code is 2, or 0 with `--allow-unclear`. |
 | `pages[].other[]` | `element` and `properties` that still differ when flips and unclear differences are accounted for. |
 
 Each flip has:

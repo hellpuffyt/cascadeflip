@@ -7,6 +7,7 @@ import { safe, safeJson } from './text.js'
 
 // Not 1: that is what Node itself, npx and most shells use when something breaks.
 export const FLIPS_FOUND = 20
+const CANNOT_TELL = 2
 
 const HELP = `Usage: cascadeflip <development-url> <production-url> [path ...]
 
@@ -17,6 +18,7 @@ only because the stylesheets come in another order.
   --viewport WxH     window size (default 1280x800)
   --wait MS          how long a page must stay unchanged before it is read (default 500)
   --timeout SECONDS  how long a page may take to settle or answer (default 60)
+  --allow-unclear    exit with 0 if the only findings are "cannot tell"
   --chrome PATH      Chrome, Chromium or Edge (also: CHROME_PATH)
   --version, --help
 
@@ -43,6 +45,7 @@ export async function main(argv) {
       viewport: { type: 'string', default: '1280x800' },
       wait: { type: 'string', default: '500' },
       timeout: { type: 'string', default: '60' },
+      'allow-unclear': { type: 'boolean' },
       chrome: { type: 'string' },
       version: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' }
@@ -83,9 +86,10 @@ export async function main(argv) {
   } finally {
     await browser.close()
   }
-  const code = pages.some((page) => page.flips.length) ? FLIPS_FOUND : 0
+  const code = pages.some((page) => page.flips.length) ? FLIPS_FOUND
+    : pages.some((page) => page.unclear.length) && !values['allow-unclear'] ? CANNOT_TELL : 0
   await say(values.json ? safeJson({ viewport: values.viewport, notChecked: NOT_CHECKED, pages }) + '\n'
-    : pages.map(report).join('\n') + (code ? '' : `\nNot checked: ${NOT_CHECKED.join(', ')}.\n`))
+    : pages.map(report).join('\n') + (code === FLIPS_FOUND ? '' : `\nNot checked: ${NOT_CHECKED.join(', ')}.\n`))
   return code
 }
 
@@ -112,7 +116,8 @@ function report({ development, production, elements, flips, unclear, other, redi
       `      served from ${prod.servedFrom}`)
   }
   lines.push('', `  ${flips.length ? count(flips.length, 'order flip') : unclear.length ? 'No proven order flip' : 'No order flip'}. ${elements.paired} of ${Math.max(elements.development, elements.production)} elements compared.`)
-  if (unclear.length) lines.push(`  ${count(unclear.length, 'difference')} where the cause is not certain, not counted.`)
+  if (unclear.length) lines.push(`  ${count(unclear.length, 'difference')} where the cause is not certain.`,
+    '  If you know why, for example a media query that differs on purpose, accept with --allow-unclear.')
   if (other.length) lines.push(`  ${count(other.length, 'element')} still ${other.length > 1 ? 'differ' : 'differs'} for another reason, first: ${other[0].element} (${other[0].properties.slice(0, 3).join(', ')}). --json lists all.`)
   return lines.map(safe).join('\n') + '\n'
 }

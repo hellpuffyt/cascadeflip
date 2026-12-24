@@ -14,6 +14,7 @@ const FAULTS = [
   ['the rank in production is ignored', 'src/compare.js', 'd.rank === winsThere.rank', 'true', 'cascade', 'besides the order'],
   ['an added rule counts as a flip', 'src/compare.js', 'if (hasLoser > hadLoser)', 'if (false)', 'cascade', 'besides the order'],
   ['one selector, and the values are not compared', 'src/compare.js', 'twins: sameRule(wins, loses, names, names)', 'twins: false', 'cascade', 'besides the order'],
+  ['cannot tell looks like all is well', 'src/cli.js', '? CANNOT_TELL : 0', '? 0 : 0', 'cascade', 'exit codes'],
   ['a browser call has no time limit', 'src/chrome.js', '}, limit)', '}, 1e9)', 'cli', 'never answers'],
   ['renamed classes are not learned', 'src/compare.js', 'if (left.length === right.length)', 'if (false)', 'cascade', 'every class renamed'],
   ['the selector is not compared', 'src/compare.js', 'dev.selectors.some((s) => theirs.has(canonical(s, names)))', 'true', 'cascade', 'another reason'],

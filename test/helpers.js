@@ -33,7 +33,7 @@ export async function check(development, production, args = []) {
   const servers = [await serve(development), await serve(production)]
   try {
     const result = await run([...servers.map((s) => s.url), ...args, '--json'])
-    if (result.code !== 0 && result.code !== 20) throw new Error(`exit ${result.code}: ${result.stderr}`)
+    if (!result.stdout) throw new Error(`exit ${result.code}: ${result.stderr}`)
     return { ...result, pages: JSON.parse(result.stdout).pages }
   } finally {
     servers.forEach((s) => s.close())

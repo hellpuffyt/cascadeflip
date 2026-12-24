@@ -101,7 +101,7 @@ test('order is not blamed for a missing rule, a new value or another layer order
     // .b and i.d are gone, .e has a new value as well as a new place, layer two now comes first, and s.k moved into a layer
     { '/': html, '/x.css': '.a{color:red} .c{color:red} .f{color:blue}.e{color:green} @layer two{.h{color:blue}}@layer one{.g{color:red}} @layer x{s.k{color:blue}}.j{color:red}' }
   )
-  assert.deepEqual([result.code, result.pages[0].flips], [0, []])
+  assert.deepEqual([result.code, result.pages[0].flips], [2, []])
   assert.deepEqual(result.pages[0].other.map((o) => o.element), ['body > i', 'body > b', 'body > u', 'body > s'])
   assert.deepEqual(result.pages[0].unclear.map((u) => [u.reason, u.elements]), [['order or missing rule, cannot tell', ['body > p']]])
 })
@@ -128,7 +128,20 @@ test('no proven flip when something besides the order changed', async () => {
     return [name, reason ? reason.match(/^order or (\w+) .*, cannot tell$/)[1] : other.some((o) => o.element === element) ? 'other' : 'nothing']
   })
   assert.deepEqual(said, DOUBTFUL.map(([name, , , expected]) => [name, expected]))
-  assert.deepEqual([result.code, flips], [0, []])
+  assert.deepEqual([result.code, flips], [2, []])
+})
+
+test('exit codes: unclear alone is 2, or 0 if accepted, and a flip is always 20', async () => {
+  const html = page(['/x.css'], '<p class="a">x</p><i class="b c">y</i>')
+  const site = (css) => ({ '/': html, '/x.css': css })
+  const unclear = [site('.a{color:red}.a{color:blue}'), site('.a{color:red}')]
+  const both = [site('.a{color:red}.a{color:blue}.b{color:red}.c{color:blue}'), site('.a{color:red}.c{color:blue}.b{color:red}')]
+  const codes = []
+  for (const [pair, args] of [[unclear, []], [unclear, ['--allow-unclear']], [both, []], [both, ['--allow-unclear']]]) {
+    const { code, pages } = await check(...pair, args)
+    codes.push([code, pages[0].flips.length, pages[0].unclear.length])
+  }
+  assert.deepEqual(codes, [[2, 0, 1], [0, 0, 1], [20, 1, 1], [20, 1, 1]])
 })
 
 test('reads a page whose styles and content arrive late, by script', async () => {
