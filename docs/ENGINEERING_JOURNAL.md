@@ -65,7 +65,7 @@ exit code starts as 2, and only a finished comparison changes it.
 
 ## 6. Results
 
-24 December 2026, commit `c714940`, macOS 27.0.1 (arm64), Node.js 24.19.0. Not run on Linux yet.
+25 December 2026, commit `9030eb5`, macOS 27.0.1 (arm64), Node.js 24.19.0, in a fresh clone. Not run on Linux yet.
 
 `npm test` with Chrome for Testing 159.0.8154.6 (headless shell):
 
@@ -74,7 +74,9 @@ exit code starts as 2, and only a finished comparison changes it.
 ✔ finds exactly the known flips: every class renamed
 ✔ html and body count too
 ✔ finds nothing when only the class names differ
-✔ a changed value or a changed selector is another reason, not a flip
+✔ a changed value or a changed selector is not a flip
+✔ one selector, two spellings
+✔ another state of an element is not another name for its class
 ✔ design tokens on :root, written differently by the minifier
 ✔ order is not blamed for a missing rule, a new value or another layer order
 ✔ no proven flip when something besides the order changed
@@ -87,6 +89,7 @@ exit code starts as 2, and only a finished comparison changes it.
 ✔ exit code 2: another scheme
 ✔ exit code 2: a path that leaves the site
 ✔ exit code 2: bad viewport
+✔ exit code 2: a timeout longer than a timer
 ✔ exit code 2: nobody listens
 ✔ exit code 2: HTTP 500
 ✔ exit code 2: HTTP 404
@@ -113,8 +116,9 @@ exit code starts as 2, and only a finished comparison changes it.
 ✔ stops soon after the answer and leaves no profile behind
 ✔ nothing a page chooses reaches the terminal raw
 ✔ a real Vite app: blue in development, red in production
-ℹ tests 43
-ℹ pass 43
+✔ selectors that the minifier of Vite rewrites
+ℹ tests 47
+ℹ pass 47
 ℹ fail 0
 ℹ skipped 0
 ```
@@ -122,13 +126,13 @@ exit code starts as 2, and only a finished comparison changes it.
 With the full Chrome for Testing 153.0.8010.12:
 
 ```text
-ℹ tests 43
-ℹ pass 43
+ℹ tests 47
+ℹ pass 47
 ℹ fail 0
 ℹ skipped 0
 ```
 
-`npm run faults` with the headless shell:
+The faults with the headless shell, run in three parts:
 
 ```text
 caught  specificity is ignored
@@ -139,12 +143,19 @@ caught  the rank in production is ignored
 caught  an added rule counts as a flip
 caught  one selector, and the values are not compared
 caught  cannot tell looks like all is well
+caught  selectors are compared as they are written
+caught  :is(.b) is not .b
+10 of 10 faults caught
+caught  a state class is taken for a rename
+caught  an unknown selector passes in silence
+caught  a timeout overflows
 caught  a browser call has no time limit
 caught  renamed classes are not learned
 caught  the selector is not compared
 caught  the first rule wins instead of the last
 caught  var() in a shorthand is not expanded
 caught  a variable that changes nothing counts
+9 of 9 faults caught
 caught  running transitions are read
 caught  the page is read too early
 caught  an error page counts as a page
@@ -155,14 +166,14 @@ caught  running out of work looks like success
 caught  a crash uses the exit code for flips
 caught  the browser profile is left behind
 caught  helpers of the browser stay behind
-24 of 24 faults caught
+10 of 10 faults caught
 ```
 
-The steps in the README and in `examples/next` were followed from a fresh clone. Next.js 16.5.3 was built with Turbopack
+The steps in the README and in `examples/next` were followed in the same clone. Next.js 16.5.3 was built with Turbopack
 and with webpack. Both showed the flip on `/two` and none on `/three`.
 
 A page with 3,000 elements that all flip took 17 seconds on a busy machine. That was measured
-before the changes that followed the review.
+before the changes that followed the reviews.
 
 ## 7. Licences
 
