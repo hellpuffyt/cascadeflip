@@ -22,7 +22,7 @@ const FAULTS = [
   ['a timeout overflows', 'src/cli.js', '> LONGEST', '> Infinity', 'cli', 'longer than a timer'],
   ['a browser call has no time limit', 'src/chrome.js', '}, limit)', '}, 1e9)', 'cli', 'never answers'],
   ['renamed classes are not learned', 'src/compare.js', 'if (left.length === right.length)', 'if (false)', 'cascade', 'every class renamed'],
-  ['the selector is not compared', 'src/compare.js', 'dev.spelled.some((s) => theirs.has(canonical(s, names)))', 'true', 'cascade', 'another reason'],
+  ['the selector is not compared', 'src/compare.js', 'dev.spelled.some((s) => theirs.has(canonical(s, names)))', 'true', 'cascade', 'changed selector'],
   ['the first rule wins instead of the last', 'src/compare.js', 'return list.at(-1)', 'return list[0]', 'cascade', 'known flips: same'],
   ['var() in a shorthand is not expanded', 'src/compare.js', "p.value.includes('var(')", 'false', 'cascade', 'known flips: same'],
   ['a variable that changes nothing counts', 'src/compare.js', 'left.size < wrong.size', 'left.size <= wrong.size', 'cascade', 'design tokens'],
@@ -51,7 +51,8 @@ for (const [name, file, right, wrong, tests, pattern] of chosen) {
     const code = readFileSync(join(copy, file), 'utf8')
     if (code.split(right).length !== 2) throw new Error(`${name}: the line to break is not in ${file} exactly once`)
     const good = runTests()
-    if (good.status !== 0 || /^ℹ pass 0$/m.test(good.stdout)) throw new Error(`${name}: the tests do not pass without the fault\n${good.stdout}`)
+    // Node counts a file in which no test matches as passed.
+    if (good.status !== 0 || !/^✔ (?!.*\.test\.js )/m.test(good.stdout)) throw new Error(`${name}: the tests do not pass without the fault\n${good.stdout}`)
     writeFileSync(join(copy, file), code.replace(right, () => wrong))
     const caught = runTests().status !== 0
     if (!caught) missed++
