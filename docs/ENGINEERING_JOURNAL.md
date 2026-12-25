@@ -50,6 +50,14 @@ stopped matching. The tool had looked only for the winner's selector in producti
 rules must now be there, equally strong and in the opposite order. A missing, added or changed rule is "cannot tell".
 The review also led to a time limit on every browser call, the "Not checked" line and the warning about redirects.
 
+A second review, of commit `5a58de1`, found two serious mistakes:
+
+- A real flip was missed, with exit code 0, when the minifier rewrote a selector: `[data-state="open"]` becomes
+  `[data-state=open]`. Now the browser spells both. A test sends ten kinds of selectors through Vite's minifier. If
+  production's winner is still unknown, the answer is "cannot tell", never silence.
+- `badge-new` on one page and `badge-old` on the other was taken for a renamed class, and gave a false proof. A name that
+  the other build's stylesheets use is no longer learned.
+
 ## 5. Exit codes
 
 Node.js exits with 1 on a crash and with 0 if it runs out of work while a promise is still open. So 1 is never used, the

@@ -24,6 +24,7 @@ const CASES = [
   ['nested rule', '.N1{&.N2{color:red}}', '.N1.N2{color:blue}', '<p class="N1 N2">', { color: '.N1.N2' }],
   ['ancestor and attribute', '.N1 [title="a b"]{color:red}', '.N1 .N2{color:blue}', '<div class="N1"><p class="N2" title="a b"></p></div>', { color: '.N1 [title="a b"]' }],
   ['escaped name', '.N1\\:x{color:red}', '.N2{color:blue}', '<p class="N1:x N2">', { color: '.N1\\:x' }],
+  ['tag case and star', 'P.N1{color:red}', 'p.N2{color:blue}', '<p class="N1 N2">', { color: 'P.N1' }],
   ['named layers, order fixed', '@layer one,two;@layer two{.N1{color:red}}', '@layer one,two;@layer one{.N2{color:blue}}', '<p class="N1 N2">', {}]
 ]
 const at = (text, i) => text.replaceAll('N1', `c${i}a`).replaceAll('N2', `c${i}b`)
@@ -69,16 +70,45 @@ test('finds nothing when only the class names differ', async () => {
   assert.deepEqual([result.code, result.pages[0].flips, result.pages[0].other], [0, [], []])
 })
 
-test('a changed value or a changed selector is another reason, not a flip', async () => {
+test('a changed value or a changed selector is not a flip', async () => {
   const html = page(['/x.css'], '<p class="a b">1</p><i class="c d">2</i><b class="e f">3</b>')
   const result = await check(
     { '/': html, '/x.css': '.a{color:red}.b{color:blue} .c{color:red}.d{color:blue} .e{color:red}.f{color:blue}' },
     // green is new; `i.c` wins by specificity; `.f` now says red itself
     { '/': html, '/x.css': '.a{color:red}.b{color:green} i.c{color:red}.d{color:blue} .e{color:red}.f{color:red}' }
   )
-  assert.equal(result.code, 0)
+  assert.equal(result.code, 2)
   assert.deepEqual(result.pages[0].flips, [])
-  assert.deepEqual(result.pages[0].other.map((o) => o.element), ['body > p', 'body > i', 'body > b'])
+  assert.deepEqual(result.pages[0].other.map((o) => o.element), ['body > p', 'body > b'])
+  assert.deepEqual(result.pages[0].unclear.map((u) => [u.reason, u.elements]), [['order or rewritten selector, cannot tell', ['body > i']]])
+})
+
+// [development, production, attributes of the element]
+const SPELLINGS = [
+  ['[data-state="open"]', '[data-state=open]', 'data-state="open"'],
+  ['p:nth-child(2n+1)', 'p:nth-child(odd)', ''],
+  ['*.star', '.star', 'class="star"'],
+  ['P.tag', 'p.tag', 'class="tag"'],
+  ["[title='a b']", '[title="a b"]', 'title="a b"'],
+  ['.up  >  .down::before, .up > .down', '.up>.down:before,.up>.down', 'class="down"']
+]
+test('one selector, two spellings', async () => {
+  const html = page(['/x.css'], SPELLINGS.map(([, , attributes], i) => `<section class="up"><p ${attributes} id="s${i}">x</p></section>`).join(''))
+  // Each rival is as strong as the selector it meets: :where() adds nothing.
+  const rival = (i, tag) => `${tag ? 'p' : ''}${i === 5 ? ':where(#s5).down.down' : `[id]:where(#s${i})`}{color:blue}`
+  const css = (side) => SPELLINGS.map((s, i) => {
+    const rules = [`${s[side].split(',').map((x) => i === 5 ? x : `${x}:where(#s${i})`).join()}{color:red}`, rival(i, i === 1 || i === 3)]
+    return (side ? rules.reverse() : rules).join('')
+  }).join('\n')
+  const result = await check({ '/': html, '/x.css': css(0) }, { '/': html, '/x.css': css(1) })
+  assert.deepEqual([result.pages[0].flips.length, result.pages[0].unclear, result.pages[0].other], [SPELLINGS.length, [], []])
+})
+
+test('another state of an element is not another name for its class', async () => {
+  const html = (state) => page(['/x.css'], `<main><span class="badge ${state}">x</span></main>`)
+  const css = '.badge-old{background:gray}.badge{background:red}.badge-new{background:blue}'
+  const result = await check({ '/': html('badge-new'), '/x.css': css }, { '/': html('badge-old'), '/x.css': css })
+  assert.deepEqual([result.code, result.pages[0].flips, result.pages[0].unclear.length], [2, [], 1])
 })
 
 test('design tokens on :root, written differently by the minifier', async () => {

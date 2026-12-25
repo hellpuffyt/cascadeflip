@@ -41,6 +41,7 @@ const failures = {
   'another scheme': [['file:///etc/hosts', site.url]],
   'a path that leaves the site': [[site.url, site.url, 'http://example.invalid/']],
   'bad viewport': [[site.url, site.url, '--viewport', '0x800']],
+  'a timeout longer than a timer': [[site.url, site.url, '--timeout', '9999999'], /at most 2147483/],
   'nobody listens': [[site.url, 'http://127.0.0.1:1'], /ERR_/],
   'HTTP 500': [[site.url, site.url, '/broken'], /HTTP 500/],
   'HTTP 404': [[site.url, site.url, '/gone'], /HTTP 404/],
@@ -84,12 +85,12 @@ for (const [name, code] of Object.entries(bugs)) {
 test('a clean answer says what was not checked, and warns about a login page', async () => {
   const plain = await run([site.url, site.url])
   assert.equal(plain.code, 0)
-  assert.match(plain.stdout, /\nNot checked: pseudo-elements, hover and focus, shadow DOM, iframes, navigation inside the app, other window sizes\.\n$/)
+  assert.match(plain.stdout, /\nNot checked: pseudo-elements, hover and focus, shadow DOM, iframes, navigation inside the app, other window sizes, image addresses, keyframes\.\n$/)
   assert.doesNotMatch(plain.stdout, /Warning/)
   const moved = await run([site.url, site.url, '/account'])
   assert.match(moved.stdout, /\/login\n {2}Warning: both addresses led to another one/)
   const json = JSON.parse((await run([site.url, site.url, '/account', '--json'])).stdout)
-  assert.deepEqual([json.notChecked.length, json.pages[0].redirected], [6, true])
+  assert.deepEqual([json.notChecked.length, json.pages[0].redirected], [8, true])
 })
 
 test('a page that hangs while it is compared', async () => {

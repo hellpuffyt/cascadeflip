@@ -68,6 +68,12 @@ function install() {
       const computed = getComputedStyle(elements[index])
       return wanted.map((property) => computed.getPropertyValue(property))
     },
+    /** Minifiers write one selector in many ways. The browser writes each of them in only one. */
+    spell(selector) {
+      const sheet = new CSSStyleSheet()
+      sheet.replaceSync(`${selector} {}`)
+      return sheet.cssRules[0]?.selectorText ?? selector
+    },
     longhands(name) {
       const { style } = document.createElement('i')
       style.setProperty(name, 'inherit')
@@ -143,11 +149,20 @@ export async function open(browser, url, { width, height, wait, timeout }) {
   await send('DOM.getDocument', { depth: 0 })
 
   const call = (name, ...args) => run(`cascadeflip.${name}(${args.map((a) => JSON.stringify(a)).join()})`)
-  const longhands = new Map()
+  const known = new Map()
+  const remember = async (what, text) => {
+    const key = `${what} ${text}`
+    if (!known.has(key)) known.set(key, await call(what, text))
+    return known.get(key)
+  }
   return {
-    async longhands(name) {
-      if (!longhands.has(name)) longhands.set(name, await call('longhands', name))
-      return longhands.get(name)
+    longhands: (name) => remember('longhands', name),
+    spell: (selector) => remember('spell', selector),
+    /** The text of every stylesheet, also of those from other servers. */
+    async css() {
+      const texts = await Promise.all([...sheets.keys()].map((styleSheetId) =>
+        send('CSS.getStyleSheetText', { styleSheetId }).then((r) => r.text, () => ''))) // a sheet can be gone by now
+      return texts.join('\n')
     },
     snapshot: () => call('snapshot'),
     force: (...args) => call('force', ...args),

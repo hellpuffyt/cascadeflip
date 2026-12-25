@@ -6,7 +6,7 @@ First version.
 
 - Finds declarations that win in development and lose in production only because of stylesheet order, and names both
   rules and files.
-- Matches CSS Modules classes that have another name in each build.
+- Matches CSS Modules classes that have another name in each build, and selectors that a minifier rewrote.
 - Proves each flip in the browser before it reports it.
 - Finds flipped custom properties, such as design tokens on `:root`.
 - Says "cannot tell" when a rule is missing, added or changed, instead of blaming the order.

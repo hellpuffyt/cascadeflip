@@ -25,8 +25,11 @@ only because the stylesheets come in another order.
 Exit codes: 0 no proven flip, 20 at least one flip, 2 the question could not be answered.
 `
 
+const LONGEST = 2 ** 31 - 1 // milliseconds; a timer cannot run longer
+
 const number = (text, name, unit = 1) => {
   if (!/^\d{1,7}$/.test(text) || text === '0') throw new Error(`${name} needs a whole number above 0`)
+  if (Number(text) * unit > LONGEST) throw new Error(`${name} can be at most ${Math.floor(LONGEST / unit)}`)
   return Number(text) * unit
 }
 
@@ -93,7 +96,7 @@ export async function main(argv) {
   return code
 }
 
-const NOT_CHECKED = ['pseudo-elements', 'hover and focus', 'shadow DOM', 'iframes', 'navigation inside the app', 'other window sizes']
+const NOT_CHECKED = ['pseudo-elements', 'hover and focus', 'shadow DOM', 'iframes', 'navigation inside the app', 'other window sizes', 'image addresses', 'keyframes']
 
 /** Did the page end on another address? A slash at the end and the part after # do not count. */
 function moved(asked, reached) {

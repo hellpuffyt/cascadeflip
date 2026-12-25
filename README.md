@@ -67,7 +67,7 @@ class names differ between the two builds:
 
 | Exit code | Meaning |
 |---|---|
-| 0 | No proven order flip on these pages. The output lists what was not checked. |
+| 0 | No proven order flip on these pages. **This does not mean that the pages look the same.** They can still differ for "another reason", and the output lists what was not checked. |
 | 20 | At least one order flip. |
 | 2 | The question could not be answered: the only findings are "cannot tell", a page failed to load, the pages do not match, or cascadeflip broke. |
 
@@ -78,7 +78,9 @@ Node.js itself and many other tools exit with 1 when they crash, so cascadeflip 
 1. It opens each page in a headless browser with an empty profile and waits until styles and elements stop changing.
 2. It pairs the elements of the two pages by their place in the document, and compares every computed style.
 3. CSS Modules can give a class another name in each build. Paired elements carry their classes in the same
-   order, so cascadeflip learns the names from them. It knows no bundler's naming scheme.
+   order, so cascadeflip learns the names from them. It knows no bundler's naming scheme. If the other build's
+   stylesheets already use a name, the element is in another state, and nothing is learned.
+   Minifiers also rewrite selectors, so the browser puts both into one spelling before they are compared.
 4. For each difference it asks the browser which rules match. An order flip needs a development rule that
    loses to another of the same importance, layer and specificity. In production both must be there, again equally
    strong, in the opposite order.
@@ -88,7 +90,8 @@ Node.js itself and many other tools exit with 1 when they crash, so cascadeflip 
 
 Differences with any other cause are counted on a separate line. If a rule is missing from production, the order may
 or may not be the cause: a minifier can merge two rules that have one selector, and a purger or a media query can
-remove one. cascadeflip then prints "order or missing rule, cannot tell", and exits with 2, because it
+remove one. cascadeflip then prints "order or missing rule, cannot tell". It says the same of a rule that was added,
+changed or has a selector it cannot recognise. In these cases it exits with 2, because it
 cannot say that all is well. If you know the reason, for example a media query that differs on purpose, accept these
 with `--allow-unclear`. A proven flip still exits with 20.
 
@@ -97,7 +100,8 @@ with `--allow-unclear`. A proven flip still exits with 20.
 - **It sees one page load at a time.** If a style breaks only after a click leads from one page to another,
   because the first page's stylesheets stay, cascadeflip misses it. `:hover`, `:focus`, open menus and
   anything else that needs a click are not checked either.
-- **It does not check `::before`, `::after`, shadow DOM, iframes or pages behind a login.**
+- **It does not check `::before`, `::after`, shadow DOM, iframes or pages behind a login.** Two images or two `@keyframes`
+  that changed places are not found either.
 - **It needs the same markup in both builds.** Elements without a partner are skipped. The last line says how
   many were compared.
 - **It does not report a changed order of cascade layers as a flip.** That and a changed value count as "another
@@ -115,7 +119,7 @@ Based on their READMEs, read on 24 December 2026.
 
 | Tool | What it does | Difference |
 |---|---|---|
-| [cssdiff](https://github.com/DorskFR/cssdiff) | Compares computed styles of two built or server-rendered sites, fast and without a browser | The better choice for comparing two builds in CI. It runs no JavaScript, so it cannot read a Vite development server. It may work on a server-rendered `next dev`; we did not try. It says what changed; we found nothing about naming rule order as the cause. |
+| [cssdiff](https://github.com/DorskFR/cssdiff) | Compares computed styles of two built or server-rendered sites, fast and without a browser | The better choice for comparing two builds in CI. It also checks `:hover`, `:focus` and `:active`, and several window sizes by default, which cascadeflip does not. It runs no JavaScript, so it cannot read a Vite development server. It may work on a server-rendered `next dev`; we did not try. It says what changed; we found nothing about naming rule order as the cause. |
 | [vite-plugin-css-chunking](https://github.com/SyMind/vite-plugin-css-chunking) | Changes how Vite groups CSS and warns about conflicting import order | Prevents the problem. Vite only. By its own words it "cannot predict the full cascade". |
 | [css-layer-lint](https://github.com/agentscope-ai-java/css-layer-lint) | Checks the order of cascade layers across a project | Layers only. Reads source files, not the page. |
 | [frontend-promotion-guard](https://github.com/Reality-JH/frontend-promotion-guard) | Release gate with computed-style checks and screenshots | You list the styles to check. |
@@ -132,7 +136,7 @@ npm run faults
 
 The tests build pages with known flips and compare the result with the list, once with the same class names
 and once with every class renamed. Another test compares random stylesheets with a small model of the cascade. One
-builds and serves a real Vite app. `npm run faults` puts 24 mistakes into the program, one at a time, and fails
+builds and serves a real Vite app. `npm run faults` puts 31 mistakes into the program, one at a time, and fails
 if the tests miss one. The Next.js app in [examples/next](examples/next) was checked by hand on macOS with
 version 16.5.3, built with Turbopack and with webpack. It is not part of the automatic tests.
 

@@ -8,6 +8,8 @@ async function declarations(page, { matchedCSSRules = [] }) {
     const weight = ({ specificity: { a, b, c } }) => [a, b, c].map((n) => String(n).padStart(6, '0')).join()
     const specificity = matching.map(weight).sort().at(-1)
     const selectors = matching.filter((s) => weight(s) === specificity).map((s) => unnest(s.text, rule.nestingSelectors))
+    const spelled = []
+    for (const selector of selectors) spelled.push(await page.spell(selector))
     const written = []
     for (const p of rule.style.cssProperties) {
       if (!p.range || p.disabled || p.parsedOk === false) continue
@@ -31,7 +33,7 @@ async function declarations(page, { matchedCSSRules = [] }) {
     for (const [name, declaration] of own) {
       const rank = JSON.stringify([declaration.important, rule.layers?.map((l) => l.text), rule.scopes?.map((s) => s.text), specificity])
       if (!found.has(name)) found.set(name, [])
-      found.get(name).push({ ...declaration, order, rank, selectors, layer: JSON.stringify(rule.layers ?? []) })
+      found.get(name).push({ ...declaration, order, rank, selectors, spelled, layer: JSON.stringify(rule.layers ?? []) })
     }
   }
   return found
@@ -56,20 +58,28 @@ function unnest(selector, parents = []) {
 /**
  * Learns how one build renamed the classes, ids and marker attributes of the other. The two builds render
  * the same markup, so the names on a pair of elements correspond by position. A name with two candidates is left out.
+ * So is one that the other build's stylesheets know too: then the element has another state, not another name.
  */
-export function learnNames(pairs) {
+export function learnNames(pairs, css, cssThere) {
+  const used = namesIn(css)
+  const usedThere = namesIn(cssThere)
   const names = new Map()
   for (const [from, to] of pairs) {
     const left = from.filter((name) => !to.includes(name))
     const right = to.filter((name) => !from.includes(name))
     const add = (a, b) => names.set(a, names.has(a) && names.get(a) !== b ? null : b)
     for (const name of from) if (to.includes(name)) add(name, name)
-    if (left.length === right.length) left.forEach((name, i) => { if (name[0] === right[i][0]) add(name, right[i]) })
+    if (left.length === right.length) left.forEach((name, i) => { if (name[0] === right[i][0] && !used.has(right[i]) && !usedThere.has(name)) add(name, right[i]) })
   }
   const targets = [...names.values()]
   const twice = new Set(targets.filter((t, i) => t && targets.indexOf(t) !== i))
   return new Map([...names].filter(([, to]) => to && !twice.has(to)))
 }
+
+const unescape = (name) => name.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_, code, char) => char ?? String.fromCodePoint(Math.min(parseInt(code, 16), 0x10ffff)))
+
+/** Every class, id and bare attribute in a stylesheet. Taking a colour or a file ending for a name does no harm. */
+const namesIn = (css) => new Set(Array.from(css.matchAll(/[.#](?:\\[0-9a-f]{1,6}\s?|\\.|[\w-]|[^\0-\x7f])+|\[[\w-]+\]/gi), ([name]) => unescape(name)))
 
 const NAMES = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[[\w-]+\]|\[(?:"[^"]*"|'[^']*'|[^\]"'])*\]|([.#])((?:\\[0-9a-f]{1,6}\s?|\\.|[\w-]|[^\0-\x7f])+)/gi
 
@@ -80,11 +90,14 @@ export function canonical(selector, names = new Map()) {
   return selector
     .replace(NAMES, (whole, mark, name) => {
       if (mark) {
-        const plain = mark + name.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_, code, char) => char ?? String.fromCodePoint(Math.min(parseInt(code, 16), 0x10ffff)))
+        const plain = mark + unescape(name)
         return keep(JSON.stringify(names.get(plain) ?? plain))
       }
       return keep(names.get(whole) ?? whole.replaceAll("'", '"'))
     })
+    .toLowerCase()
+    .replace(/(?<!\|)\*(?=[\0:])/g, '') // *.a is .a
+    .replace(/:is\(((?:\0\d+\0)+)\)/g, '$1') // .a:is(.b) is .a.b
     .replace(/\s+/g, ' ')
     .replace(/ ?([>+~,()]) ?/g, '$1')
     .replace(/::(before|after|first-line|first-letter)/g, ':$1')
@@ -93,9 +106,9 @@ export function canonical(selector, names = new Map()) {
 }
 
 const sameRule = (dev, production, names, theirNames) => {
-  const theirs = new Set(production.selectors.map((s) => canonical(s, theirNames)))
+  const theirs = new Set(production.spelled.map((s) => canonical(s, theirNames)))
   return dev.important === production.important &&
-    dev.selectors.some((s) => theirs.has(canonical(s, names)))
+    dev.spelled.some((s) => theirs.has(canonical(s, names)))
 }
 
 /**
@@ -128,7 +141,7 @@ export async function compare(dev, production) {
   if (pairs.length * 2 < Math.max(elements.development, elements.production)) {
     throw new Error(`the two pages differ too much: only ${pairs.length} elements of ${elements.development} in ${before.url} and ${elements.production} in ${target.url} match`)
   }
-  const names = learnNames(pairs.map(([i, j]) => [before.tokens[i], target.tokens[j]]))
+  const names = learnNames(pairs.map(([i, j]) => [before.tokens[i], target.tokens[j]]), await dev.css(), await production.css())
 
   const column = new Map(target.properties.map((name, i) => [name, i]))
   const wanted = (j, name) => target.strings[target.values[j][column.get(name)]]
@@ -181,7 +194,12 @@ export async function compare(dev, production) {
       const wins = winner(ours.get(name) ?? [], here.inlineStyle, name)
       const winsThere = winner(theirs.get(name) ?? [], there.inlineStyle, name)
       if (!wins || !winsThere) return
-      const loses = ours.get(name).findLast((d) => d.order < wins.order && d.rank === wins.rank && sameRule(d, winsThere, names))
+      const weaker = ours.get(name).filter((d) => d.order < wins.order && d.rank === wins.rank)
+      // Is production's winner none of the development rules? Then its selector may have been rewritten.
+      if (weaker.length && !ours.get(name).some((d) => sameRule(d, winsThere, names))) {
+        return { name, wins, winsThere, loses: weaker.at(-1), doubt: 'order or rewritten selector, cannot tell' }
+      }
+      const loses = weaker.findLast((d) => sameRule(d, winsThere, names))
       const verdict = loses && judge(wins, loses, winsThere, ours.get(name), theirs.get(name), names)
       if (verdict) return { name, wins, loses, winsThere, ...verdict }
     }

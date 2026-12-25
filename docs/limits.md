@@ -12,11 +12,22 @@ compared with the wrong partner. A wrong pair can hide a flip; it shows up under
 half of the elements have a partner, cascadeflip stops with exit code 2.
 
 **Random or changing content.** Dates, adverts and A/B tests can make the pages differ. Those differences are
-counted as "another reason".
+counted as "another reason", or as "cannot tell" if an element has another state class.
+
+**"Another reason" exits with 0.** Some of these are ordering problems all the same:
+
+- cascade layers that come in another order
+- three rules, two of them with one selector
+- a logical and a physical property, such as `margin-inline` against `margin-left`
+- `all: unset` against a single property such as `color`
+
+**Proven, but not by order.** The proof shows that the losing rule gives the production value, and that both rules stand
+the other way round. Two rare edits look the same: the values of two rules were swapped, or a copy of the losing rule
+moved to another media query. These are reported as flips.
 
 **Renamed classes.** A name is learned only if every pair of elements agrees on it. Names that appear in a
-selector but on no element, as in `:not(.disabled)`, are compared literally. If the build renames them, the flip
-is counted as "another reason".
+selector but on no element, as in `:not(.disabled)`, are compared literally. If the build renames them, the
+answer is "cannot tell". So it is if a name is used in the stylesheets of both builds, but for different classes.
 
 **Custom properties.** A flipped variable is reported only if it changes a computed style on the page.
 
@@ -38,8 +49,12 @@ single one. They are still printed.
 **Rules that come twice.** If production has one more copy of the winning rule than development, for example because two
 files contain it, the answer is "order or added rule, cannot tell".
 
-**Image addresses** (`url(...)`) are not compared, because builds rename the files. Font names that differ between
+**Images and keyframes.** Image addresses (`url(...)`) are not compared, because builds rename the files. Two
+`@keyframes` with one name are not compared at all. Font names that differ between
 builds are counted as "another reason".
+
+**Time.** `--timeout` limits each step, not the whole run, which takes longer on larger pages. On one Mac, 500 flipping
+elements took 5 seconds and 2,000 took 12. The highest value is 2147483 seconds.
 
 **Browser.** Chrome, Chromium and Edge only. Other browsers follow the same cascade rules, but were not tested.
 Windows is not supported.
