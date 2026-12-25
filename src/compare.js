@@ -95,8 +95,6 @@ export function canonical(selector, names = new Map()) {
       }
       return keep(names.get(whole) ?? whole.replaceAll("'", '"'))
     })
-    .toLowerCase()
-    .replace(/(?<!\|)\*(?=[\0:])/g, '') // *.a is .a
     .replace(/:is\(((?:\0\d+\0)+)\)/g, '$1') // .a:is(.b) is .a.b
     .replace(/\s+/g, ' ')
     .replace(/ ?([>+~,()]) ?/g, '$1')

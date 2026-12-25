@@ -136,7 +136,7 @@ npm run faults
 
 The tests build pages with known flips and compare the result with the list, once with the same class names
 and once with every class renamed. Another test compares random stylesheets with a small model of the cascade. One
-builds and serves a real Vite app. `npm run faults` puts 31 mistakes into the program, one at a time, and fails
+builds and serves a real Vite app. `npm run faults` puts 29 mistakes into the program, one at a time, and fails
 if the tests miss one. The Next.js app in [examples/next](examples/next) was checked by hand on macOS with
 version 16.5.3, built with Turbopack and with webpack. It is not part of the automatic tests.
 
