@@ -90,9 +90,9 @@ Node.js itself and many other tools exit with 1 when they crash, so cascadeflip 
 
 Differences with any other cause are counted on a separate line. If a rule is missing from production, the order may
 or may not be the cause: a minifier can merge two rules that have one selector, and a purger or a media query can
-remove one. cascadeflip then prints "order or missing rule, cannot tell". It says the same of a rule that was added,
-changed or has a selector it cannot recognise. In these cases it exits with 2, because it
-cannot say that all is well. If you know the reason, for example a media query that differs on purpose, accept these
+remove one. cascadeflip then prints "order or missing rule, cannot tell". It says the same of a rule that was added
+or changed. For a selector that it cannot recognise it prints "order or rewritten selector, cannot tell". In these
+cases it exits with 2, because it cannot say that all is well. If you know the reason, for example a media query that differs on purpose, accept these
 with `--allow-unclear`. A proven flip still exits with 20.
 
 ## What it does not do

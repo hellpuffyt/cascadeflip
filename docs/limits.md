@@ -12,7 +12,8 @@ compared with the wrong partner. A wrong pair can hide a flip; it shows up under
 half of the elements have a partner, cascadeflip stops with exit code 2.
 
 **Random or changing content.** Dates, adverts and A/B tests can make the pages differ. Those differences are
-counted as "another reason", or as "cannot tell" if an element has another state class.
+counted as "another reason", or as "cannot tell" if an element has another state class. Harmless rewrites by a
+minifier, such as `to right` written as `90deg` in a gradient, are counted as "another reason" too.
 
 **"Another reason" exits with 0.** Some of these are ordering problems all the same:
 
@@ -23,7 +24,8 @@ counted as "another reason", or as "cannot tell" if an element has another state
 
 **Proven, but not by order.** The proof shows that the losing rule gives the production value, and that both rules stand
 the other way round. Two rare edits look the same: the values of two rules were swapped, or a copy of the losing rule
-moved to another media query. These are reported as flips.
+moved to another media query. These are reported as flips. So is a third: production shows another state class that
+the development CSS does not contain, and its rule also stands on the other side of the losing rule.
 
 **Renamed classes.** A name is learned only if every pair of elements agrees on it. Names that appear in a
 selector but on no element, as in `:not(.disabled)`, are compared literally. If the build renames them, the

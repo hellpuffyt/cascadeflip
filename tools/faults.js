@@ -46,7 +46,7 @@ for (const [name, file, right, wrong, tests, pattern] of chosen) {
   try {
     for (const part of ['bin', 'src', 'test', 'package.json']) cpSync(join(root, part), join(copy, part), { recursive: true })
     symlinkSync(join(root, 'node_modules'), join(copy, 'node_modules'))
-    const args = ['--test', `--test-name-pattern=${pattern}`, `test/${tests}.test.js`]
+    const args = ['--test', '--test-reporter=spec', `--test-name-pattern=${pattern}`, `test/${tests}.test.js`]
     const runTests = () => spawnSync(process.execPath, args, { cwd: copy, encoding: 'utf8' })
     const code = readFileSync(join(copy, file), 'utf8')
     if (code.split(right).length !== 2) throw new Error(`${name}: the line to break is not in ${file} exactly once`)
