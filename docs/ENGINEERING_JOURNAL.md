@@ -65,7 +65,10 @@ exit code starts as 2, and only a finished comparison changes it.
 
 ## 6. Results
 
-25 December 2026, commit `9030eb5`, macOS 27.0.1 (arm64), Node.js 24.19.0, in a fresh clone. Not run on Linux yet.
+25 December 2026, commit `9030eb5`, macOS 27.0.1 (arm64), Node.js 24.19.0, in a fresh clone.
+
+The first run on Linux, in GitHub Actions, found one more mistake: Google Chrome puts its own folders in the temporary
+folder and leaves them there when it is killed. They now go into the profile, which is deleted.
 
 `npm test` with Chrome for Testing 159.0.8154.6 (headless shell):
 

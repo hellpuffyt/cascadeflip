@@ -20,7 +20,7 @@ export async function launch(timeout, path = process.env.CHROME_PATH || PLACES.f
   const profile = mkdtempSync(join(tmpdir(), 'cascadeflip-'))
   const child = spawn(path, [
     '--headless', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run',
-    '--no-default-browser-check', '--disable-background-networking', '--disable-extensions',
+    '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--disable-extensions',
     '--mute-audio', '--password-store=basic', '--use-mock-keychain', 'about:blank'
   ], {
     stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
