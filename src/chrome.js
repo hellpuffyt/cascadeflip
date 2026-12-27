@@ -22,7 +22,12 @@ export async function launch(timeout, path = process.env.CHROME_PATH || PLACES.f
     '--headless', '--remote-debugging-pipe', `--user-data-dir=${profile}`, '--no-first-run',
     '--no-default-browser-check', '--disable-background-networking', '--disable-extensions',
     '--mute-audio', '--password-store=basic', '--use-mock-keychain', 'about:blank'
-  ], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], detached: true })
+  ], {
+    stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'],
+    detached: true,
+    // On Linux a killed Chrome leaves its own temporary folders behind, so they go into the profile, which is deleted.
+    env: process.platform === 'linux' ? { ...process.env, TMPDIR: profile } : process.env
+  })
 
   const waiting = new Map()
   const listeners = new Set()
